@@ -131,11 +131,7 @@ export function LiveAdminCoOwnership() {
           </>
         }
       />
-      <Panel
-        title={
-          policy.data ? `Current terms · Version ${policy.data.version}` : "Co-ownership terms"
-        }
-      >
+      <Panel title={policy.data ? "Current terms" : "Co-ownership terms"}>
         <div className="admin-panel-body">
           {policy.error ? (
             <p role="alert">{policy.error}</p>
@@ -207,9 +203,7 @@ export function LiveAdminCoOwnership() {
                   </td>
                   <td>
                     <strong>{r.plot.code}</strong>
-                    <div className="text-sm">
-                      {r.plot.location} · Terms v{r.policy.version}
-                    </div>
+                    <div className="text-sm">{r.plot.location}</div>
                   </td>
                   <td>
                     {naira(paidAmount(r))} / {naira(r.offer.total)}
@@ -297,7 +291,7 @@ export function LiveAdminCoOwnership() {
             <DialogDescription>
               {selected
                 ? `${selected.plot.code} · ${selected.user.name}`
-                : "Published versions remain attached to the requests that accepted them."}
+                : "Existing requests keep the terms their buyers accepted."}
             </DialogDescription>
           </DialogHeader>
           {error && (
@@ -336,10 +330,8 @@ export function LiveAdminCoOwnership() {
                   placeholder="Set out contributions, payment schedule, allocation, matching, exits, refunds and dispute handling."
                 />
               </Field>
-              <p className="text-sm text-slate-600">
-                Publishing creates a new version. Existing requests retain their accepted version.
-              </p>
-              <Button disabled={busy}>Publish version {(policy.data?.version || 0) + 1}</Button>
+              <p className="text-sm text-slate-600">Updated terms apply to new requests.</p>
+              <Button disabled={busy}>Publish terms</Button>
             </form>
           )}
           {modal === "propose" && selected && (
@@ -361,7 +353,7 @@ export function LiveAdminCoOwnership() {
                     .filter((r) => r.id !== selected.id && r.plotId === selected.plotId)
                     .map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.user.name} · {naira(r.offer.total)} · Terms v{r.policy.version}
+                        {r.user.name} · {naira(r.offer.total)}
                       </option>
                     ))}
                 </select>

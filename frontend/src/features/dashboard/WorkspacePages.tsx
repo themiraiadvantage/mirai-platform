@@ -2,33 +2,22 @@
 import { BuyerPersonalDetails } from "./BuyerPersonalDetails";
 import { ReservationRecords } from "./ReservationRecords";
 import { CoOwnershipRecords } from "./CoOwnershipRecords";
-import { usePropertyResource, type CoSummary } from "@/lib/property-api";
+import { post, usePropertyResource, type CoSummary } from "@/lib/property-api";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  Bell,
-  CheckCheck,
-  FileText,
-  Download,
-  Users,
-  ShieldCheck,
-  ArrowRight,
-  Search,
-  Settings2,
-} from "lucide-react";
+import { FileText, Download } from "lucide-react";
 import { toast } from "sonner";
-import { useDemo, mutateDemo, downloadReceipt } from "@/lib/demo-store";
-import { ALERTS, getPlot, naira, planSchedule } from "@/lib/data";
-import { alertHref, buyerAlerts } from "@/lib/notifications";
-import { useSession, updateSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/mirai/primitives";
 import type { ReservationPage } from "@/lib/reservation-api";
 import { downloadDocument } from "@/lib/document-api";
 import { reservationDate } from "@/lib/reservation-api";
+
+import { BuyerPaymentRecords } from "./BuyerPaymentRecords";
+import { CataloguePaymentRecords } from "./CataloguePaymentRecords";
+import { AnnualAccessStatus } from "@/features/plots/AnnualAccess";
 
 export { NotificationInbox as Notifications } from "./NotificationInbox";
 
@@ -37,15 +26,24 @@ export function Payments() {
     <>
       <p className="eyebrow">A record for every naira</p>
       <h1 className="page-title">Payments & receipts</h1>
-      <p className="page-subtitle">Track your reservation payments and download receipts.</p>
-      <ReservationRecords payments />
+      <p className="page-subtitle">
+        Track annual access, purchase instalments and contributions, and download your receipts.
+      </p>
+      <AnnualAccessStatus />
+      <CataloguePaymentRecords />
+      <BuyerPaymentRecords />
       <CoOwnershipRecords />
+      <details className="mt-6">
+        <summary className="cursor-pointer text-sm font-medium">
+          Earlier reservation payments
+        </summary>
+        <ReservationRecords payments />
+      </details>
     </>
   );
 }
 
 export function Documents() {
-  const demo = useDemo();
   const coSummary = usePropertyResource<CoSummary>("/co-ownership/summary");
   const reservations = usePropertyResource<ReservationPage>("/reservations?status=ACTIVE");
   const [documentCursor, setDocumentCursor] = useState("");
@@ -152,55 +150,17 @@ export function Documents() {
         </section>
       )}
       <div className="mt-8 space-y-5">
-        {demo?.owned.map((o) => {
-          const p = getPlot(o.code)!;
-          return (
-            <section key={o.code} className="surface p-6">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <span className="font-mono text-xs text-gold">{o.code}</span>
-                  <h2 className="mt-1 text-2xl">
-                    {p.location}, {p.state}
-                  </h2>
-                </div>
-                <Button asChild variant="outline">
-                  <Link href={`/dashboard/plots/${o.code}?tab=documents`}>
-                    Open full vault <ArrowRight size={15} />
-                  </Link>
-                </Button>
-              </div>
-              <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {p.docs.map((d) => (
-                  <div
-                    key={d.name}
-                    className={`rounded-xl border p-4 ${d.status === "available" ? "border-border" : "border-dashed border-warning/30"}`}
-                  >
-                    <FileText size={18} className="text-gold" />
-                    <p className="mt-3 text-sm">{d.name}</p>
-                    <p className="mt-1 text-xs text-low">
-                      {d.reviewer} · {d.reviewed || "Awaiting review"}
-                    </p>
-                    <span
-                      className={`status-dot mt-3 ${d.status === "available" ? "bg-success/10 text-success" : "bg-warning/10 text-warning"}`}
-                    >
-                      {d.status === "available"
-                        ? "Available"
-                        : d.status === "review"
-                          ? "Under review"
-                          : "Pending"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-        {!demo?.owned.length &&
+        {!assigned.loading &&
+          !assigned.error &&
+          !reservations.loading &&
+          !reservations.error &&
+          !coSummary.loading &&
+          !coSummary.error &&
           !coSummary.data?.allocated &&
-          !reservations.data?.stats.active &&
+          !reservations.data?.total &&
           !assigned.data?.total && (
             <EmptyState
-              title="Your documents will live here after you reserve a plot."
+              title="Documents shared with your account will appear here."
               cta={
                 <Button asChild>
                   <Link href="/dashboard/explore">Explore plots</Link>
@@ -216,11 +176,20 @@ export function Documents() {
 export { BuyerCoOwnership as Matching } from "./BuyerCoOwnership";
 
 export function Profile() {
-  const session = useSession(),
-    demo = useDemo(),
-    [name, setName] = useState(session?.name || ""),
-    [phone, setPhone] = useState(session?.phone || ""),
-    [role, setRole] = useState(session?.role || "buyer");
+  const preferences = usePropertyResource<{ showAnnouncements: boolean }>("/profile/preferences");
+  const [saving, setSaving] = useState(false);
+  async function save(showAnnouncements: boolean) {
+    setSaving(true);
+    try {
+      await post("/profile/preferences", { showAnnouncements });
+      preferences.refresh();
+      toast.success("Preference saved");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save preference.");
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <>
       <p className="eyebrow">Make yourself at home</p>
@@ -231,37 +200,45 @@ export function Profile() {
         <div className="space-y-6">
           <section className="surface p-6">
             <h2 className="text-2xl">Notification preferences</h2>
-            <p className="mt-2 text-xs text-low">
-              Saved locally for this demo. Messages are not sent.
+            <p className="mt-2 text-sm text-muted-foreground">
+              Choose whether to receive new MIRAI announcements in your inbox. You’ll still receive
+              updates about your purchases, payments and documents.
             </p>
-            {["email", "SMS", "WhatsApp"].map((p) => (
-              <div key={p} className="mt-5 flex items-center justify-between">
-                <Label htmlFor={`pref-${p}`} className="capitalize">
-                  {p} updates
-                </Label>
+            {preferences.loading && (
+              <p className="mt-4 text-sm" role="status">
+                Loading preferences…
+              </p>
+            )}
+            {preferences.error && (
+              <div role="alert" className="mt-4 text-sm">
+                <p>{preferences.error}</p>
+                <Button className="mt-2" variant="outline" onClick={preferences.refresh}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            {preferences.data && (
+              <div className="mt-5 flex items-center justify-between gap-4">
+                <Label htmlFor="announcements">In-app announcements</Label>
                 <Switch
-                  id={`pref-${p}`}
-                  checked={demo?.preferences[p] || false}
-                  onCheckedChange={(checked) => {
-                    mutateDemo((s) => ({ ...s, preferences: { ...s.preferences, [p]: checked } }));
-                    toast.success("Preference saved");
-                  }}
+                  id="announcements"
+                  checked={preferences.data.showAnnouncements}
+                  disabled={saving || preferences.loading}
+                  onCheckedChange={(checked) => void save(checked)}
                 />
               </div>
-            ))}
+            )}
           </section>
           <section className="surface p-6">
             <h2 className="text-2xl">Session & security</h2>
             <p className="mt-3 text-sm">
               This browser <span className="ml-2 text-xs text-success">Signed in</span>
             </p>
-            <p className="mt-2 text-xs text-low">Last login: {session?.lastLogin}</p>
             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-              Your email is verified and your session is secured. Password changes and two-factor
-              authentication are not available yet.
+              Manage your password using the reset link sent to your verified email.
             </p>
-            <Link href="/privacy" className="mt-4 inline-block text-xs text-primary-bright">
-              How your data should be handled →
+            <Link href="/forgot-password" className="mt-4 inline-block text-xs text-primary-bright">
+              Reset password
             </Link>
           </section>
         </div>

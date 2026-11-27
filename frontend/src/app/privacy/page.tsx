@@ -42,9 +42,9 @@ const sections: PolicySection[] = [
             verification code is delivered to your email address.
           </li>
           <li>
-            <strong>Browser workspace information:</strong> a local copy of your profile, optional
-            details entered in settings, saved plots, preferences, and any property records created
-            through preview features.
+            <strong>Workspace information:</strong> profile details, saved plots, notification
+            preferences, reservations, purchase and co-ownership records, and documents shared with
+            your account.
           </li>
           <li>
             <strong>Technical information:</strong> your IP address and request information are
@@ -58,8 +58,8 @@ const sections: PolicySection[] = [
         </ul>
         <p>
           Account registration does not require identity documents, bank details, or payment-card
-          information. Do not upload sensitive documents or enter financial details into property
-          preview controls.
+          information. Hosted checkout is provided by Paystack. MIRAI keeps the payment reference,
+          amount, and confirmation status with your workspace record.
         </p>
       </>
     ),
@@ -77,7 +77,7 @@ const sections: PolicySection[] = [
             Sign you in, maintain your session, and help prevent unauthorised access or repeated
             verification attempts.
           </li>
-          <li>Remember your browser workspace and the preferences you choose.</li>
+          <li>Manage your account records and apply the notification preferences you choose.</li>
           <li>Respond to support questions, privacy requests, and reports of misuse.</li>
           <li>Investigate service problems and meet applicable legal obligations.</li>
         </ul>
@@ -119,10 +119,9 @@ const sections: PolicySection[] = [
             expiry, or security checks. A short-lived access token is held in application memory.
           </li>
           <li>
-            <strong>Local storage:</strong> profile copies, property preview records, and workspace
-            preferences can remain in this browser until you clear the site’s data. Signing out
-            removes the local profile used for the session but does not erase all saved workspace
-            records.
+            <strong>Local storage:</strong> this browser may record a sign-out timestamp to sync
+            sign-out across tabs. Your saved plots, purchases, documents and preferences are stored
+            with your account.
           </li>
           <li>
             <strong>Session storage:</strong> the verification screen may remember your email
@@ -209,9 +208,8 @@ const sections: PolicySection[] = [
           record.
         </p>
         <p>
-          Browser-local workspace records remain until you clear them. Email records and
-          service-provider backups may have separate retention periods. Contact us if you need
-          information about a particular record or want to request deletion.
+          Email records and service-provider backups may have separate retention periods. Contact us
+          if you need information about a particular record or want to request deletion.
         </p>
       </>
     ),
@@ -301,7 +299,7 @@ export default function Page() {
       title="Privacy Policy"
       introduction="Your information deserves the same clarity as your land records. Here is what we collect, why we use it, and the choices you have."
       summary={[
-        "Account registration and email verification use real personal information. Property workspace features currently use browser-local preview records.",
+        "Account and property workspace records are stored with your MIRAI account.",
         "We use essential sign-in cookies, do not sell your personal information, and keep marketing choices separate from your account.",
         "Contact futurewithmirai@gmail.com to ask about your information, request a correction, or request account deletion.",
       ]}

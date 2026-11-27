@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
@@ -40,9 +41,17 @@ export const safeUserSelect = {
 const accepted = {
   message: "If this address needs verification, an email has been sent. Please check your inbox.",
 };
+const resetAccepted = {
+  message:
+    "If an eligible buyer account exists, we’ll send a password reset link. Check your inbox.",
+};
+const resetEligible = { staffRole: null, emailVerifiedAt: { not: null } } as const;
+const invalidReset =
+  "This password reset link is invalid, has expired, or has already been used. Request a new link.";
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly dummyHash = argon2.hash(randomBytes(32), passwordOptions);
   constructor(
     private readonly db: PrismaService,
@@ -70,6 +79,75 @@ export class AuthService {
     const user = await this.db.user.findUnique({ where: { email } });
     if (user && !user.emailVerifiedAt) await this.issueVerification(user.id, user.email, user.name);
     return accepted;
+  }
+
+  async requestBuyerPasswordReset(email: string) {
+    const buyer = await this.db.user.findFirst({
+      where: { email, ...resetEligible },
+      select: { id: true, email: true, name: true },
+    });
+    if (!buyer) return resetAccepted;
+    const token = freshToken();
+    const hash = tokenHash(token);
+    const issued = await this.db.$transaction(async (tx) => {
+      // Serialize reset requests and password changes for this buyer.
+      const locked = await tx.user.updateMany({
+        where: { id: buyer.id, email, ...resetEligible },
+        data: { updatedAt: new Date() },
+      });
+      if (!locked.count) return false;
+      const previous = await tx.buyerPasswordReset.findUnique({ where: { userId: buyer.id } });
+      const now = new Date();
+      if (previous && now.getTime() - previous.createdAt.getTime() < 60_000) return false;
+      const data = {
+        tokenHash: hash,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + 30 * 60_000),
+      };
+      await tx.buyerPasswordReset.upsert({
+        where: { userId: buyer.id },
+        create: { userId: buyer.id, ...data },
+        update: data,
+      });
+      return true;
+    });
+    if (issued) {
+      // Delivery timing and failures must not change the public response.
+      void this.mail.sendBuyerPasswordReset(buyer.email, buyer.name, token).catch(async () => {
+        try {
+          await this.db.buyerPasswordReset.deleteMany({
+            where: { userId: buyer.id, tokenHash: hash },
+          });
+        } catch {
+          this.logger.error("Could not clear a failed buyer password reset delivery");
+        }
+      });
+    }
+    return resetAccepted;
+  }
+
+  async resetBuyerPassword(token: string, password: string) {
+    const hash = tokenHash(token);
+    const reset = await this.db.buyerPasswordReset.findUnique({ where: { tokenHash: hash } });
+    if (!reset || reset.expiresAt <= new Date()) throw new BadRequestException(invalidReset);
+    const passwordHash = await argon2.hash(password, passwordOptions);
+    await this.db.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({
+        where: { id: reset.userId, ...resetEligible },
+        data: { passwordHash },
+      });
+      const now = new Date();
+      const consumed = await tx.buyerPasswordReset.deleteMany({
+        where: { userId: reset.userId, tokenHash: hash, expiresAt: { gt: now } },
+      });
+      // Roll back the password change if another request consumed or replaced the link.
+      if (!changed.count || !consumed.count) throw new BadRequestException(invalidReset);
+      await tx.session.updateMany({
+        where: { userId: reset.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
+    return { message: "Password updated. Sign in with your new password." };
   }
 
   private async issueVerification(userId: string, email: string, name: string) {
@@ -194,6 +272,13 @@ export class AuthService {
       throw new ForbiddenException("This account does not have active admin access.");
     const refreshToken = freshToken();
     const session = await this.db.$transaction(async (tx) => {
+      if (!user.staffRole) {
+        const locked = await tx.user.updateMany({
+          where: { id: user.id, passwordHash: user.passwordHash, staffRole: null },
+          data: { updatedAt: new Date() },
+        });
+        if (!locked.count) throw new UnauthorizedException("Invalid email or password");
+      }
       const created = await tx.session.create({
         data: {
           userId: user.id,
@@ -224,8 +309,16 @@ export class AuthService {
     const result = await this.db.$transaction(async (tx) => {
       const session = await tx.session.findUnique({
         where: { refreshTokenHash: tokenHash(token) },
+        include: { user: { select: { staffRole: true } } },
       });
       if (!session) return null;
+      if (!session.user.staffRole) {
+        const locked = await tx.user.updateMany({
+          where: { id: session.userId, staffRole: null },
+          data: { updatedAt: new Date() },
+        });
+        if (!locked.count) return null;
+      }
       if (session.revokedAt) {
         await tx.session.updateMany({
           where: { familyId: session.familyId, revokedAt: null },

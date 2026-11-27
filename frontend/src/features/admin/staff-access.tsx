@@ -10,6 +10,7 @@ export const ACCESS_SECTIONS = {
   reservations: "Reservations",
   payments: "Payments",
   "site-checks": "Site checks",
+  "fencing-tagging": "Fencing & Tagging",
   "co-ownership": "Co-ownership",
   announcements: "Announcements",
   audit: "Activity history",

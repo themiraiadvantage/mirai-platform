@@ -1,11 +1,44 @@
 import { BadRequestException } from "@nestjs/common";
 import { z } from "zod";
+import { isDroneVideoUrl } from "./drone-footage";
 
 const text = (max: number) => z.string().trim().max(max);
 const money = z.number().int().min(0).max(1_000_000_000_000);
+const siteChecks = z
+  .array(
+    z
+      .object({
+        key: text(50).min(1),
+        label: text(100).min(1),
+        result: z.enum(["ok", "further", "nodata"]),
+        source: text(1000),
+        date: text(40),
+        reviewer: text(160),
+        notes: text(2000),
+      })
+      .strict(),
+  )
+  .max(30)
+  .refine(
+    (checks) => new Set(checks.map((check) => check.key)).size === checks.length,
+    "Each site check must have a unique ID.",
+  );
+export const siteAssessmentInput = z
+  .object({
+    version: z.number().int().min(1),
+    siteStatus: text(200).min(1),
+    checks: siteChecks,
+  })
+  .strict();
 export const plotInput = z
   .object({
-    code: text(30).regex(/^[A-Z0-9-]{3,30}$/),
+    code: z
+      .string()
+      .trim()
+      .regex(/^[A-Z0-9-]{3,30}$/, {
+        message:
+          "Use 3 to 30 uppercase letters, numbers or hyphens for the plot code, for example EPE-001.",
+      }),
     title: text(160),
     description: text(10000),
     location: text(160),
@@ -27,6 +60,20 @@ export const plotInput = z
     version: z.number().int().min(1).optional(),
     details: z
       .object({
+        droneFootage: z
+          .array(
+            z
+              .object({
+                title: text(120).min(1),
+                url: text(2000).refine(
+                  isDroneVideoUrl,
+                  "Use an HTTPS YouTube, Vimeo, MP4 or WebM video link.",
+                ),
+              })
+              .strict(),
+          )
+          .max(6)
+          .default([]),
         plans: z
           .array(z.enum(["Outright", "3mo", "6mo"]))
           .min(1)
@@ -48,22 +95,7 @@ export const plotInput = z
           )
           .max(100)
           .default([]),
-        checks: z
-          .array(
-            z
-              .object({
-                key: text(50).min(1),
-                label: text(100).min(1),
-                result: z.enum(["ok", "further", "nodata"]),
-                source: text(1000),
-                date: text(40),
-                reviewer: text(160),
-                notes: text(2000),
-              })
-              .strict(),
-          )
-          .max(30)
-          .default([]),
+        checks: siteChecks.default([]),
       })
       .strict(),
   })
@@ -115,7 +147,7 @@ export const assetInput = z
   .object({
     name: text(160).min(1),
     mime: z.enum(["image/png", "image/jpeg", "image/webp", "application/pdf"]),
-    kind: z.enum(["PHOTO", "LISTING_DOCUMENT", "PRIVATE_DOCUMENT"]),
+    kind: z.enum(["PHOTO", "LISTING_DOCUMENT", "BROCHURE", "PRIVATE_DOCUMENT"]),
     base64: z
       .string()
       .max(7_000_000)
@@ -130,6 +162,7 @@ export const pageInput = z
     status: text(30).optional(),
   })
   .strict();
+export const siteChecksPageInput = pageInput.extend({ status: text(200).optional() });
 export function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
   const result = schema.safeParse(input);
   if (!result.success)

@@ -1,10 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Search, MapPin, Bookmark } from "lucide-react";
-import { useDemo, toggleSaved } from "@/lib/demo-store";
-import { PLOTS, getPlot, STAGES, naira } from "@/lib/data";
-import { EmptyState, ParcelSvg, ProgressRing, StatusChip } from "@/components/mirai/primitives";
+import { EmptyState } from "@/components/mirai/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CoOwnershipRecords } from "./CoOwnershipRecords";
@@ -14,27 +11,28 @@ import type { ReservationPage } from "@/lib/reservation-api";
 import { SavedPlotsGrid } from "./SavedPlotsGrid";
 import { useSavedPlots } from "@/components/mirai/SavedPlots";
 import { NIGERIA_STATES } from "@/lib/nigeria-map";
+import type { PurchasePage } from "@/lib/purchase-api";
+import { PurchaseCards } from "./PurchaseCards";
+
+const stages = ["Reservation", "Payment", "Documentation", "Complete"];
+
 export default function Library() {
+  const [purchaseCursor, setPurchaseCursor] = useState("");
+  const purchases = usePropertyResource<PurchasePage>(
+    purchaseCursor ? "/purchases?cursor=" + encodeURIComponent(purchaseCursor) : "/purchases",
+  );
   const savedPlots = useSavedPlots();
   const reservations = usePropertyResource<ReservationPage>("/reservations");
   const reservationCount = reservations.data?.stats.active || 0;
   const coSummary = usePropertyResource<CoSummary>("/co-ownership/summary");
   const coCount = (coSummary.data?.active || 0) + (coSummary.data?.allocated || 0);
-  const demo = useDemo(),
-    [q, setQ] = useState(""),
+  const [q, setQ] = useState(""),
     [state, setState] = useState(""),
     [stage, setStage] = useState(""),
     [saved, setSaved] = useState(false);
   useEffect(() => {
     setQ(new URLSearchParams(window.location.search).get("q") || "");
   }, []);
-  const list = (demo?.owned || []).map((o) => getPlot(o.code)!);
-  const filtered = list.filter(
-    (p) =>
-      (!state || p.state === state) &&
-      (!stage || demo?.owned.find((o) => o.code === p.code)?.stage === stage) &&
-      (p.code + p.location).toLowerCase().includes(q.toLowerCase()),
-  );
   return (
     <>
       <p className="eyebrow">A place for every plot</p>
@@ -49,7 +47,7 @@ export default function Library() {
         >
           Owned & reserved{" "}
           <span className="ml-2 text-xs">
-            {(demo?.owned.length || 0) + coCount + reservationCount}
+            {(purchases.data?.total || 0) + coCount + reservationCount}
           </span>
         </button>
         <button
@@ -90,7 +88,7 @@ export default function Library() {
             onChange={(e) => setStage(e.target.value)}
           >
             <option value="">All stages</option>
-            {STAGES.map((s) => (
+            {stages.map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
@@ -98,6 +96,41 @@ export default function Library() {
       </div>
       {!saved && (
         <>
+          {purchases.loading && <p role="status">Loading purchases…</p>}
+          {purchases.error && (
+            <div role="alert" className="surface p-5">
+              <p>{purchases.error}</p>
+              <Button className="mt-3" variant="outline" onClick={purchases.refresh}>
+                Try again
+              </Button>
+            </div>
+          )}
+          <PurchaseCards
+            items={purchases.data?.items || []}
+            filters={{ query: q, state, stage }}
+            clearFilters={() => {
+              setQ("");
+              setState("");
+              setStage("");
+            }}
+          />
+          {(purchaseCursor || purchases.data?.nextCursor) && (
+            <div className="mt-4 flex gap-3">
+              {purchaseCursor && (
+                <Button variant="outline" onClick={() => setPurchaseCursor("")}>
+                  First purchase page
+                </Button>
+              )}
+              {purchases.data?.nextCursor && (
+                <Button
+                  variant="outline"
+                  onClick={() => setPurchaseCursor(purchases.data!.nextCursor!)}
+                >
+                  More purchases
+                </Button>
+              )}
+            </div>
+          )}
           <ReservationRecords libraryFilters={{ query: q, state, stage }} />
           <CoOwnershipRecords libraryFilters={{ query: q, state, stage }} />
         </>
@@ -112,71 +145,27 @@ export default function Library() {
           }}
         />
       )}
-      {!saved && (
-        <div className="space-y-4">
-          {filtered.map((p) => {
-            const o = demo?.owned.find((o) => o.code === p.code);
-            return (
-              <div key={p.code} className="surface flex flex-wrap items-center gap-5 p-5">
-                <div className="contour-bg grid size-20 place-items-center rounded-xl bg-overlay">
-                  <ParcelSvg shape={p.shape} className="h-16 w-16" />
-                </div>
-                <div className="min-w-40 flex-1">
-                  <span className="font-mono text-xs text-gold">{p.code}</span>
-                  <h2 className="mt-1 text-xl">
-                    {p.location}, {p.state}
-                  </h2>
-                  <p className="mt-1 text-xs text-low">
-                    {p.size} sqm · {o?.stage || "Saved for later"}
-                  </p>
-                </div>
-                <StatusChip status={p.status} />
-                {o && <ProgressRing value={(STAGES.indexOf(o.stage) + 1) * 20} size={44} />}
-                <div className="min-w-28 text-right num text-sm">
-                  {naira(o?.paid || p.price)}
-                  <p className="mt-1 text-xs text-low">{o ? "Amount paid" : "Plot price"}</p>
-                </div>
-                <Button variant="outline" asChild>
-                  <Link href={o ? `/dashboard/plots/${p.code}` : `/dashboard/explore/${p.code}`}>
-                    Open record <ArrowUpRight size={15} />
-                  </Link>
+      {!saved &&
+        !purchases.loading &&
+        !purchases.error &&
+        !purchases.data?.total &&
+        !reservations.loading &&
+        !reservations.error &&
+        !reservations.data?.total &&
+        !coSummary.loading &&
+        !coSummary.error &&
+        !coCount && (
+          <div className="py-4">
+            <EmptyState
+              title="You haven’t reserved any plots yet."
+              cta={
+                <Button asChild>
+                  <Link href="/dashboard/explore">Explore plots</Link>
                 </Button>
-              </div>
-            );
-          })}
-          {!filtered.length && !((coCount || reservations.data?.total) && !saved) && (
-            <div className="py-4">
-              <EmptyState
-                title={
-                  list.length
-                    ? "No plots match these filters."
-                    : saved
-                      ? "Save the plots you want to come back to."
-                      : "You haven’t reserved any plots yet."
-                }
-                cta={
-                  list.length ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setQ("");
-                        setState("");
-                        setStage("");
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  ) : (
-                    <Button asChild>
-                      <Link href="/dashboard/explore">Explore plots</Link>
-                    </Button>
-                  )
-                }
-              />
-            </div>
-          )}
-        </div>
-      )}
+              }
+            />
+          </div>
+        )}
     </>
   );
 }

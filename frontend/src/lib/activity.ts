@@ -3,6 +3,7 @@ export type ActivityEvent = {
   category: string;
   action: string;
   actorName: string;
+  actorEmail?: string | null;
   actorRole: string;
   targetLabel: string;
   detail: string;

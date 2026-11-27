@@ -16,6 +16,10 @@ import {
   type ReservationPage,
 } from "@/lib/reservation-api";
 import { PageHead, Panel, SearchBox, Modal } from "./admin-ui";
+import { AdminPurchase } from "./AdminPurchase";
+import { BuyerPaymentRecords } from "@/features/dashboard/BuyerPaymentRecords";
+import { CataloguePaymentRecords } from "@/features/dashboard/CataloguePaymentRecords";
+import { AdminStartPurchase } from "./AdminStartPurchase";
 const reservationLabels: Record<string, string> = {
   PENDING: "Awaiting payment",
   ACTIVE: "Reserved",
@@ -58,15 +62,47 @@ function PaymentStatus({ row, payments }: { row: Reservation; payments: boolean 
   );
 }
 export function LiveAdminReservations({ payments = false }: { payments?: boolean }) {
+  if (payments)
+    return (
+      <>
+        <PageHead
+          title="Payments"
+          description="Annual catalogue access, purchase instalments and co-ownership contributions."
+        />
+        <CataloguePaymentRecords admin />
+        <BuyerPaymentRecords admin />
+        <details className="mt-7">
+          <summary className="cursor-pointer text-sm font-medium">
+            Earlier reservation payments
+          </summary>
+          <ReservationManagement payments />
+        </details>
+      </>
+    );
+  return (
+    <>
+      <PageHead title="Reservations" description="Track annual buyer access and payments." />
+      <CataloguePaymentRecords admin summary allowVerify={false} />
+    </>
+  );
+}
+function ReservationManagement({
+  payments = false,
+  embedded = false,
+}: {
+  payments?: boolean;
+  embedded?: boolean;
+}) {
   const [q, setQ] = useState("");
   const search = usePropertySearch(q);
   const [status, setStatus] = useState("");
-  const [cursor, setCursor] = useState("");
+  const [cursors, setCursors] = useState<string[]>([]);
+  const cursor = cursors.at(-1);
   const [selected, setSelected] = useState<Reservation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const resource = usePropertyResource<ReservationPage>(
-    `/admin/${payments ? "payments" : "reservations"}?${new URLSearchParams({ ...(search ? { q: search } : {}), ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) })}`,
+    `/admin/${payments ? "payments" : "reservations"}?${new URLSearchParams({ ...(payments ? { limit: "10" } : {}), ...(search ? { q: search } : {}), ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) })}`,
   );
   async function verify() {
     if (!selected?.payment || busy) return;
@@ -87,51 +123,77 @@ export function LiveAdminReservations({ payments = false }: { payments?: boolean
   }
   return (
     <>
-      <PageHead
-        title={payments ? "Payments" : "Reservations"}
-        description={
-          payments
-            ? "Track collections and view payment details in one place."
-            : "Manage reserved plots and buyer access periods."
-        }
-        action={
-          <Button variant="outline" onClick={resource.refresh}>
-            <RefreshCw size={16} />
-            Refresh
-          </Button>
-        }
-      />
-      <div className="mb-7 grid gap-4 sm:grid-cols-2">
-        {[
-          {
-            label: "Total collected",
-            value: resource.data ? naira(resource.data.stats.confirmed) : "…",
-            note: "Confirmed reservation fees",
-            Icon: Wallet,
-          },
-          {
-            label: "Active reservations",
-            value: resource.data?.stats.active ?? "…",
-            note: "Plots currently reserved",
-            Icon: CalendarCheck,
-          },
-        ].map(({ label, value, note, Icon }) => (
-          <div key={label} className="admin-stat">
-            <div>
-              <span>{label}</span>
-              <Icon size={19} />
+      {!embedded ? (
+        <PageHead
+          title={payments ? "Earlier reservation payments" : "Reservations"}
+          description={
+            payments
+              ? "Track collections and view payment details in one place."
+              : "Manage reserved plots and buyer access periods."
+          }
+          action={
+            <div className="flex flex-wrap gap-3">
+              {!payments && (
+                <AdminStartPurchase
+                  created={(row) => {
+                    resource.refresh();
+                    setSelected(row);
+                  }}
+                />
+              )}
+              <Button variant="outline" onClick={resource.refresh}>
+                <RefreshCw size={16} />
+                Refresh
+              </Button>
             </div>
-            <strong>{value}</strong>
-            <p>{note}</p>
-          </div>
-        ))}
-      </div>
+          }
+        />
+      ) : (
+        <div className="mb-6 flex flex-wrap justify-end gap-3">
+          <AdminStartPurchase
+            created={(row) => {
+              resource.refresh();
+              setSelected(row);
+            }}
+          />
+          <Button variant="outline" onClick={resource.refresh}>
+            <RefreshCw size={16} /> Refresh
+          </Button>
+        </div>
+      )}
+      {!payments && (
+        <div className="mb-7 grid gap-4 sm:grid-cols-2">
+          {[
+            {
+              label: "Total collected",
+              value: resource.data ? naira(resource.data.stats.confirmed) : "…",
+              note: "Confirmed reservation fees",
+              Icon: Wallet,
+            },
+            {
+              label: "Active reservations",
+              value: resource.data?.stats.active ?? "…",
+              note: "Plots currently reserved",
+              Icon: CalendarCheck,
+            },
+          ].map(({ label, value, note, Icon }) => (
+            <div key={label} className="admin-stat">
+              <div>
+                <span>{label}</span>
+                <Icon size={19} />
+              </div>
+              <strong>{value}</strong>
+              <p>{note}</p>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="admin-toolbar">
         <SearchBox
           value={q}
           onChange={(value) => {
             setQ(value);
-            setCursor("");
+            setCursors([]);
           }}
           placeholder="Search plot code or buyer email…"
         />
@@ -140,7 +202,7 @@ export function LiveAdminReservations({ payments = false }: { payments?: boolean
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
-            setCursor("");
+            setCursors([]);
           }}
         >
           <option value="">All reservations</option>
@@ -162,7 +224,7 @@ export function LiveAdminReservations({ payments = false }: { payments?: boolean
       )}
       <Panel>
         <div className="admin-table-scroll">
-          <table className="admin-table">
+          <table className="admin-table" aria-label="Earlier reservation payments">
             <thead>
               <tr>
                 <th>Buyer</th>
@@ -243,18 +305,34 @@ export function LiveAdminReservations({ payments = false }: { payments?: boolean
           </div>
         ) : null}
       </Panel>
-      <div className="mt-5 flex gap-3">
-        {cursor && (
-          <Button variant="outline" onClick={() => setCursor("")}>
-            First page
+      {!!resource.data?.total && (
+        <nav
+          aria-label={payments ? "Payments pagination" : "Reservations pagination"}
+          className="mt-5 flex flex-wrap items-center justify-center gap-4"
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={resource.loading || !cursor}
+            onClick={() => setCursors(cursors.slice(0, -1))}
+          >
+            Previous
           </Button>
-        )}
-        {resource.data?.nextCursor && (
-          <Button variant="outline" onClick={() => setCursor(resource.data!.nextCursor!)}>
-            More records
+          <span className="text-sm text-muted-foreground" aria-live="polite">
+            Page {cursors.length + 1} of {Math.ceil(resource.data.total / (payments ? 10 : 30))}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={resource.loading || !resource.data.nextCursor}
+            onClick={() => {
+              if (resource.data?.nextCursor) setCursors([...cursors, resource.data.nextCursor]);
+            }}
+          >
+            Next
           </Button>
-        )}
-      </div>
+        </nav>
+      )}
       {selected && (
         <Modal
           title={payments ? "Payment details" : "Reservation details"}
@@ -290,6 +368,9 @@ export function LiveAdminReservations({ payments = false }: { payments?: boolean
               </div>
             ))}
           </dl>
+          {!payments && selected.status === "ACTIVE" && (
+            <AdminPurchase key={selected.id} reservation={selected} />
+          )}
           {selected.reviewReason && (
             <p className="mt-5 rounded-lg bg-amber-50 p-4 text-sm leading-6 text-amber-900">
               {selected.reviewReason}

@@ -44,7 +44,7 @@ export class PaystackService {
       );
     }
   }
-  async initialize(email: string, amount: number, reference: string) {
+  async initialize(email: string, amount: number, reference: string, purpose = "plot_reservation") {
     const data = await this.request<{ authorization_url: string; reference: string }>(
       "/transaction/initialize",
       {
@@ -53,7 +53,7 @@ export class PaystackService {
         reference,
         currency: "NGN",
         callback_url: `${config.FRONTEND_URL.replace(/\/$/, "")}/dashboard/payments/return`,
-        metadata: { purpose: "plot_reservation", reference },
+        metadata: { purpose, reference },
       },
     );
     const url = new URL(data.authorization_url);

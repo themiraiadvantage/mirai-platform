@@ -1,41 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import {
-  Plus,
-  ArrowUpRight,
-  ArrowRight,
-  Map,
-  Wallet,
-  CalendarClock,
-  FileCheck2,
-  FileText,
-  CheckCircle2,
-  Eye,
-} from "lucide-react";
+import { Plus, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { naira, nairaShort } from "@/lib/data";
-import { useAdmin, dateLabel } from "./admin-store";
-import { PageHead, Panel, Badge, SearchBox, Empty, LocalPhoto, DocumentManager } from "./admin-ui";
-import { AdminBuyers, AdminReservations, AdminPayments, AdminMatches } from "./AdminOperations";
-import { AdminAnnouncements, AdminAudit, AdminSettings, AdminChecks } from "./AdminManagement";
-import { AdminCatalogue } from "./AdminPreview";
+import { naira } from "@/lib/data";
+import { PageHead, Panel, Badge, Empty } from "./admin-ui";
+import { AdminAnnouncements, AdminAudit, AdminSettings } from "./AdminManagement";
 import { AdminStaffAccess } from "./AdminStaffAccess";
 import { useAdminAccess } from "./admin-auth";
-import { ACCESS_SECTIONS } from "./staff-access";
 import { LiveAdminPlots } from "./LiveAdminPlots";
 import { LiveAdminCoOwnership } from "./LiveAdminCoOwnership";
 import { AdminRecentActivity } from "./AdminRecentActivity";
 import type { ReservationPage } from "@/lib/reservation-api";
+import type { CataloguePaymentPage } from "@/lib/catalogue-access";
 import { LiveAdminReservations } from "./LiveAdminReservations";
 import { LiveAdminDocuments } from "./LiveAdminDocuments";
 import { LiveAdminBuyers } from "./LiveAdminBuyers";
+import { LiveAdminSiteChecks } from "./LiveAdminSiteChecks";
+import { FencingWorkspace } from "@/features/fencing/FencingWorkspace";
 import type { DocumentPage } from "@/lib/document-api";
-import { assetUrl, usePropertyResource, type LivePlot, type Page } from "@/lib/property-api";
+import { usePropertyResource, type LivePlot, type Page } from "@/lib/property-api";
 
 function Overview() {
-  const { data } = useAdmin();
   const { permissions } = useAdminAccess();
   const can = (section: string) => permissions.includes(section);
   const liveDocuments = usePropertyResource<DocumentPage>(
@@ -46,8 +32,8 @@ function Overview() {
   const livePlots = usePropertyResource<
     Page<LivePlot> & { stats: { total: number; published: number; drafts: number } }
   >("/admin/plots", true, can("plots"));
-  const livePayments = usePropertyResource<ReservationPage>(
-    "/admin/payments",
+  const livePayments = usePropertyResource<CataloguePaymentPage>(
+    "/admin/catalogue-access/payments",
     true,
     can("payments"),
   );
@@ -112,9 +98,9 @@ function Overview() {
             section: "reservations",
           },
           {
-            label: "Confirmed collections",
-            value: livePayments.data ? naira(livePayments.data.stats.confirmed) : "…",
-            note: "Reservation payments",
+            label: "Annual access collected",
+            value: livePayments.data ? naira(livePayments.data.paid) : "…",
+            note: "Annual access payments",
             href: "/admin/payments",
             section: "payments",
           },
@@ -161,7 +147,7 @@ function Overview() {
         {can("payments") && (
           <Panel
             title="Collections overview"
-            description="Confirmed reservation payments."
+            description="Confirmed annual catalogue access payments."
             action={
               <Link href="/admin/payments" className="admin-text-link">
                 Open payments
@@ -171,10 +157,10 @@ function Overview() {
           >
             <div className="p-6">
               <p className="text-3xl font-semibold">
-                {livePayments.data ? naira(livePayments.data.stats.confirmed) : "…"}
+                {livePayments.data ? naira(livePayments.data.paid) : "…"}
               </p>
               <p className="mt-3 text-sm text-slate-700">
-                Land purchase payments are separate from reservation fees.
+                Land purchases and instalments are paid separately from annual access.
               </p>
             </div>
           </Panel>
@@ -271,147 +257,6 @@ function Overview() {
   );
 }
 
-function PlotTable({ plots }: { plots: ReturnType<typeof useAdmin>["data"]["plots"] }) {
-  return (
-    <div className="admin-table-scroll">
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th>Plot</th>
-            <th>Land price</th>
-            <th>Availability</th>
-            <th>Publication</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {plots.map((p) => (
-            <tr key={p.code}>
-              <td>
-                <Link href={`/admin/plots/${p.code}`} className="admin-plot-cell">
-                  <LocalPhoto id={p.photos[0]?.id} fallback={p.cover} alt={p.title} />
-                  <span>
-                    <strong>
-                      {p.location || "Untitled plot"}, {p.state}
-                    </strong>
-                    <small>
-                      {p.code} · {p.size} sqm
-                    </small>
-                  </span>
-                </Link>
-              </td>
-              <td className="admin-money">{naira(p.price)}</td>
-              <td>
-                <Badge>{p.availability}</Badge>
-              </td>
-              <td>
-                <Badge>{p.publication}</Badge>
-              </td>
-              <td>
-                <Link href={`/admin/plots/${p.code}`} className="admin-text-link">
-                  Manage <ArrowUpRight size={13} />
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-function Plots() {
-  const { data } = useAdmin();
-  const [q, setQ] = useState("");
-  const [tab, setTab] = useState("All plots");
-  const [state, setState] = useState("");
-  const [availability, setAvailability] = useState("");
-  const list = data.plots.filter(
-    (p) =>
-      (tab === "All plots" || p.publication === tab) &&
-      (!state || p.state === state) &&
-      (!availability || p.availability === availability) &&
-      (p.code + p.title + p.location).toLowerCase().includes(q.toLowerCase()),
-  );
-  return (
-    <>
-      <PageHead
-        title="Your plot portfolio"
-        description="Create complete listings, manage availability and publish with confidence."
-        action={
-          <>
-            <Button variant="outline" asChild>
-              <Link href="/admin/catalogue">
-                <Eye size={16} />
-                Catalogue preview
-              </Link>
-            </Button>
-            <Button asChild>
-              <Link href="/admin/plots/new">
-                <Plus size={16} />
-                Add plot
-              </Link>
-            </Button>
-          </>
-        }
-      />
-      <div className="admin-tabs">
-        {["All plots", "Published", "Draft", "Archived"].map((v) => (
-          <button key={v} className={tab === v ? "active" : ""} onClick={() => setTab(v)}>
-            {v}
-            <span>
-              {v === "All plots"
-                ? data.plots.length
-                : data.plots.filter((p) => p.publication === v).length}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="admin-toolbar">
-        <SearchBox value={q} onChange={setQ} placeholder="Search plot code, title or location…" />
-        <select aria-label="Filter state" value={state} onChange={(e) => setState(e.target.value)}>
-          <option value="">All states</option>
-          <option>Lagos</option>
-          <option>Ogun</option>
-        </select>
-        <select
-          aria-label="Filter availability"
-          value={availability}
-          onChange={(e) => setAvailability(e.target.value)}
-        >
-          <option value="">All availability</option>
-          <option>Available</option>
-          <option>Reserved</option>
-          <option>Sold</option>
-        </select>
-        <span className="admin-record-count">{list.length} plots</span>
-      </div>
-      <Panel>
-        <PlotTable plots={list} />
-        {!list.length && (
-          <Empty
-            title="No plots in this view"
-            description="Adjust the search and filters, or create a new draft listing."
-            action={
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setQ("");
-                  setState("");
-                  setAvailability("");
-                  setTab("All plots");
-                }}
-              >
-                Clear filters
-              </Button>
-            }
-          />
-        )}
-      </Panel>
-    </>
-  );
-}
 export default function AdminWorkspace({ module = "dashboard" }: { module?: string }) {
   const modules: Record<string, React.ReactNode> = {
     dashboard: <Overview />,
@@ -420,7 +265,8 @@ export default function AdminWorkspace({ module = "dashboard" }: { module?: stri
     customers: <LiveAdminBuyers />,
     reservations: <LiveAdminReservations />,
     payments: <LiveAdminReservations payments />,
-    "site-checks": <AdminChecks />,
+    "site-checks": <LiveAdminSiteChecks />,
+    "fencing-tagging": <FencingWorkspace admin />,
     "co-ownership": <LiveAdminCoOwnership />,
     announcements: <AdminAnnouncements />,
     staff: <AdminStaffAccess />,

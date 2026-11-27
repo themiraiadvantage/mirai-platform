@@ -8,12 +8,13 @@ vi.mock("@/lib/announcement-api", async (original) => ({
   ...(await original<typeof import("@/lib/announcement-api")>()),
   authenticatedRequest: mocks.api,
 }));
-vi.mock("@/lib/demo-store", () => ({ downloadText: mocks.download }));
+vi.mock("./download", () => ({ downloadText: mocks.download }));
 const event: ActivityEvent = {
   id: "event-1",
   category: "SETTINGS",
   action: "Workspace settings updated",
   actorName: "Real Admin",
+  actorEmail: "admin@example.com",
   actorRole: "SUPER_ADMIN",
   targetLabel: "MIRAI",
   detail: "Updated reservationFee.",
@@ -41,11 +42,13 @@ describe("backend activity history", () => {
     );
     render(<AdminActivity />);
     expect(await screen.findByText("Real Admin")).toBeInTheDocument();
-    expect(mocks.api).toHaveBeenCalledWith("/admin/activity");
+    expect(screen.getByText("admin@example.com")).toBeInTheDocument();
+    expect(mocks.api).toHaveBeenCalledWith("/admin/activity?limit=10");
     expect(screen.queryByText("Fake local actor")).not.toBeInTheDocument();
     expect(screen.queryByText(/preview workspace/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View details" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Default reservation fee (₦)");
+    expect(screen.getByRole("dialog")).toHaveTextContent("admin@example.com");
     expect(screen.getByRole("dialog")).toHaveTextContent("30000");
     expect(screen.getByRole("dialog")).toHaveTextContent("45000");
   });
@@ -75,20 +78,32 @@ describe("backend activity history", () => {
       "text/csv;charset=utf-8",
     );
   });
-  it("loads older events without duplicating the existing rows", async () => {
+  it("replaces the current page and lets admins return to the previous page", async () => {
+    const firstPage = {
+      items: Array.from({ length: 10 }, (_, i) => ({ ...event, id: `first-${i}` })),
+      total: 11,
+      nextCursor: "cursor-1",
+    };
     mocks.api
-      .mockResolvedValueOnce({ items: [event], total: 2, nextCursor: "cursor-1" })
+      .mockResolvedValueOnce(firstPage)
       .mockResolvedValueOnce({
         items: [{ ...event, id: "event-2", actorName: "Another admin" }],
-        total: 2,
+        total: 11,
         nextCursor: null,
-      });
+      })
+      .mockResolvedValueOnce(firstPage);
     render(<AdminActivity />);
-    await screen.findByText("Real Admin");
-    fireEvent.click(screen.getByRole("button", { name: "Load older events" }));
+    expect(await screen.findAllByText("Real Admin")).toHaveLength(10);
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Another admin")).toBeInTheDocument();
-    expect(screen.getAllByText("Real Admin")).toHaveLength(1);
+    expect(screen.queryByText("Real Admin")).not.toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     expect(mocks.api.mock.calls[1][0]).toContain("cursor=cursor-1");
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findAllByText("Real Admin")).toHaveLength(10);
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
   });
   it("shows connection errors with retry instead of sample records", async () => {
     mocks.api.mockRejectedValueOnce(new Error("Unable to load activity"));

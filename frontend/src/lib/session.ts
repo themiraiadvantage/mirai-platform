@@ -1,9 +1,16 @@
 "use client";
 import { useSyncExternalStore } from "react";
-import type { StaffRole } from "./data";
 import { apiRequest, ApiError } from "./api";
 
 export type BuyerRole = "buyer" | "partner" | "developer";
+type StaffRole =
+  | "Super Admin"
+  | "Admin"
+  | "Listing Manager"
+  | "Verification Reviewer"
+  | "Payment Support"
+  | "Document Administrator"
+  | "Site Check Contributor";
 export interface Session {
   id?: string;
   name: string;
@@ -11,7 +18,6 @@ export interface Session {
   phone?: string;
   role?: BuyerRole;
   staffRole?: StaffRole;
-  lastLogin: string;
 }
 interface Credentials {
   accessToken: string;
@@ -35,14 +41,6 @@ const listeners = new Set<() => void>();
 
 function publish(value: Session | null) {
   session = value;
-  // This profile key scopes existing browser-local plot records only.
-  // Authentication never reads it, and no credential is persisted here.
-  try {
-    if (value) localStorage.setItem("mirai-session", JSON.stringify(value));
-    else localStorage.removeItem("mirai-session");
-  } catch {
-    /* Authentication also works without browser storage. */
-  }
   listeners.forEach((listener) => listener());
 }
 function clearSession() {
@@ -63,7 +61,6 @@ function accept(result: Credentials): Session {
     email: result.user.email,
     role: "buyer",
     staffRole: result.user.staffActive ? staffRoleLabels[result.user.staffRole || ""] : undefined,
-    lastLogin: new Date().toLocaleString("en-NG", { timeZone: "Africa/Lagos" }),
   };
   publish(profile);
   refreshTimer = setTimeout(
@@ -93,7 +90,7 @@ export async function initializeSession() {
   try {
     localStorage.removeItem("mirai-session");
   } catch {
-    /* Optional profile cache. */
+    /* Browser storage can be unavailable. */
   }
   try {
     await refreshSession();

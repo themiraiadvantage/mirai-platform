@@ -209,7 +209,7 @@ export class AnnouncementsService {
             ...eligibleBuyer,
             ...(row.audience === "SELECTED_BUYERS" ? { id: { in: row.buyerIds } } : {}),
           },
-          select: { id: true },
+          select: { id: true, showAnnouncements: true },
         });
         if (!recipients.length)
           throw new BadRequestException(
@@ -224,8 +224,9 @@ export class AnnouncementsService {
           where: { id },
           data: { status: "PUBLISHED", publishedAt },
         });
+        const subscribed = recipients.filter((user) => user.showAnnouncements);
         await tx.buyerNotification.createMany({
-          data: recipients.map((user) => ({
+          data: subscribed.map((user) => ({
             id: randomUUID(),
             userId: user.id,
             announcementId: id,
@@ -238,7 +239,7 @@ export class AnnouncementsService {
           action: "Announcement published",
           targetId: id,
           targetLabel: row.title,
-          detail: `Delivered ${recipients.length} in-app notifications to ${row.audience === "ALL_BUYERS" ? "all eligible buyers" : "selected buyers"}.`,
+          detail: `Delivered ${subscribed.length} in-app notifications to subscribed buyers in the chosen audience.`,
         });
         return published;
       },

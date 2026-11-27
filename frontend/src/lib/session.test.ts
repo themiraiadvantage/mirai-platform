@@ -75,8 +75,7 @@ describe("backend session lifecycle", () => {
         body: JSON.stringify({ email: "buyer@example.com", password: "secret-password-123" }),
       }),
     );
-    expect(localStorage.getItem("mirai-session")).not.toContain("private-access-token");
-    expect(localStorage.getItem("mirai-session")).not.toContain("secret-password-123");
+    expect(localStorage.getItem("mirai-session")).toBeNull();
     const { result } = renderHook(store.useSession);
     expect(result.current?.name).toBe("Test Buyer");
     expect(result.current?.staffRole).toBeUndefined();

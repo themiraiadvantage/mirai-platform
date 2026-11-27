@@ -1,5 +1,6 @@
 export type Reservation = {
   id: string;
+  purchaseId?: string | null;
   status: "PENDING" | "ACTIVE" | "FAILED" | "EXPIRED" | "REVIEW_REQUIRED";
   amount: number;
   accessMonths: number;

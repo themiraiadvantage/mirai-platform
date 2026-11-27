@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { RESERVATION_FEE, naira } from "@/lib/data";
 
 export default function Page() {
   return (
@@ -24,8 +23,8 @@ export default function Page() {
                 "Read the boundary map, survey beacons, documents and site findings before committing.",
               ],
               [
-                "Reserve",
-                "Review the fee, access period, cancellation terms and consent before payment.",
+                "Annual access",
+                "Pay ₦30,000 once for 12 months of access to all plots and their listing details.",
               ],
               [
                 "Verify",
@@ -33,7 +32,7 @@ export default function Page() {
               ],
               [
                 "Pay",
-                "Choose an eligible outright, three-month or six-month plan. Keep every receipt.",
+                "Agree an eligible plan with MIRAI. Open the purchase schedule in Land Library and pay through Paystack.",
               ],
               [
                 "Track",
@@ -58,18 +57,15 @@ export default function Page() {
           </Button>
         </section>
         <section id="fees" className="surface scroll-mt-24 p-6">
-          <h2 className="text-2xl">Fees, plans & reservation access</h2>
+          <h2 className="text-2xl">Annual access and purchase payments</h2>
           <p className="mt-4 text-sm leading-7 text-muted-foreground">
-            The proposed reservation and access fee is {naira(RESERVATION_FEE)} for 12 months of
-            location and document access. Renewal, eligibility and refund terms require final
-            confirmation. Land payments are separate from this fee. Each plot lists its available
-            plans, legal, survey and documentation costs before checkout.
+            Annual catalogue access costs ₦30,000 per buyer and covers every published plot for 12
+            months. Land prices and legal, survey and documentation costs are separate.
           </p>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
-            Read the cancellation and refund terms in the reservation screen. Keep the payment
-            reference and contact support about cancellations, missed payments or disputes. Checkout
-            is a simulation; no money moves and no plot is legally allocated. Paystack is the
-            proposed gateway, pending integration and confirmation.
+            Review the access terms before paying. Keep the payment reference and contact support
+            about cancellations, missed payments or disputes. Checkout uses Paystack in test mode.
+            Allocation documents are shared by MIRAI.
           </p>
         </section>
         <section id="checks" className="surface scroll-mt-24 p-6">
@@ -82,20 +78,16 @@ export default function Page() {
             not enough data; a desk check does not replace legal review or a specialist visit.
           </p>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
-            Site screening and field evidence are planned features. Current records are
-            illustrative. Sources, sign-off rules and update schedules still need confirmation. Land
-            values can rise or fall; MIRAI makes no return guarantees.
+            Review the findings and source details published on each plot. Land values can rise or
+            fall.
           </p>
         </section>
         <section className="surface p-6">
           <h2 className="text-2xl">Co-ownership & your records</h2>
           <p className="mt-4 text-sm leading-7 text-muted-foreground">
-            The proposed model matches two buyers for one plot over three months. Review
-            contributions, allocation, missed payments, exit, refunds and disputes before any
-            deposit. Matching and allocation require confirmation and reviewed agreements; the
-            current workflow is a simulation. Your profile and notification preferences are
-            available from the top bar. Property records currently stay in this browser; durable
-            storage and document access controls are pending.
+            Review the terms and your partner agreement in Co-ownership. After both buyers accept,
+            you can pay your outstanding contribution through Paystack. Your confirmed contributions
+            and allocation documents appear in your account.
           </p>
           <div className="mt-5 flex flex-wrap gap-4 text-sm">
             <Link className="underline" href="/dashboard/co-own">

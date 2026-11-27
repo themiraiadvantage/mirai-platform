@@ -32,7 +32,7 @@ export default function Page() {
         <SectionTitle
           eyebrow="The evidence behind the record"
           title="A source. A date. A person responsible."
-          sub="Every sample assessment follows the same structure, so you can compare coverage without confusing missing information with a positive finding."
+          sub="Each published assessment follows the same structure, so you can see which findings are available and where more information is needed."
         />
         <div className="mt-10 grid gap-5 md:grid-cols-3">
           {[
@@ -83,11 +83,10 @@ export default function Page() {
         </div>
         <div className="mt-10 flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-gold/20 bg-gold/5 p-7">
           <p className="max-w-2xl text-sm text-muted-foreground">
-            This frontend uses simulated findings and coordinates. Referenced sources illustrate the
-            evidence format and have not been consulted to verify these sample plots.
+            Open a listing to see its published findings, sources, dates and boundaries.
           </p>
           <Link href="/plots" className="flex items-center gap-2 text-sm text-gold">
-            Explore sample records <ArrowUpRight size={16} />
+            Explore plots <ArrowUpRight size={16} />
           </Link>
         </div>
       </section>

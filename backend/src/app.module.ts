@@ -13,6 +13,8 @@ import { StaffService } from "./auth/staff.service";
 import { WorkspaceSettingsService } from "./auth/settings.service";
 import { ActivityController } from "./activity/activity.controller";
 import { PropertyService } from "./property/property.service";
+import { FencingService } from "./property/fencing.service";
+import { FencingController, AdminFencingController } from "./property/fencing.controller";
 import { BuyersService } from "./property/buyers.service";
 import { AdminBuyersController, BuyerProfileController } from "./property/buyers.controller";
 import { DocumentsService } from "./property/documents.service";
@@ -24,6 +26,20 @@ import { SavedPlotsController, SavedPlotsService } from "./property/saved-plots.
 import { CloudinaryService } from "./property/cloudinary.service";
 import { PaystackService } from "./payments/paystack.service";
 import { ReservationService } from "./payments/reservation.service";
+import { CatalogueAccessService, CatalogueAccessGuard } from "./payments/catalogue-access.service";
+import {
+  CatalogueAccessController,
+  AdminCatalogueAccessController,
+} from "./payments/catalogue-access.controller";
+import { PurchaseService } from "./payments/purchase.service";
+import { BuyerPaymentService } from "./payments/buyer-payment.service";
+import {
+  AdminBuyerPaymentsController,
+  AdminPurchaseController,
+  BuyerPaymentsController,
+  PurchasesController,
+  AdminStartPurchaseController,
+} from "./payments/purchase.controller";
 import {
   ReservationsController,
   AdminReservationsController,
@@ -54,6 +70,8 @@ class HealthController {
 @Module({
   imports: [JwtModule.register({}), ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }])],
   controllers: [
+    FencingController,
+    AdminFencingController,
     AdminBuyersController,
     BuyerProfileController,
     AdminDocumentsController,
@@ -63,6 +81,13 @@ class HealthController {
     AdminReservationsController,
     AdminPaymentsController,
     PaystackWebhookController,
+    PurchasesController,
+    AdminStartPurchaseController,
+    AdminPurchaseController,
+    BuyerPaymentsController,
+    CatalogueAccessController,
+    AdminCatalogueAccessController,
+    AdminBuyerPaymentsController,
     AuthController,
     AdminAuthController,
     AnnouncementsController,
@@ -75,11 +100,16 @@ class HealthController {
     BuyerCoOwnershipController,
   ],
   providers: [
+    FencingService,
     BuyersService,
     DocumentsService,
     SavedPlotsService,
     PaystackService,
     ReservationService,
+    CatalogueAccessService,
+    CatalogueAccessGuard,
+    PurchaseService,
+    BuyerPaymentService,
     PrismaService,
     MailService,
     AuthService,

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileWarning, Ruler, Wallet, KeyRound } from "lucide-react";
 import { Steps } from "@/components/mirai/Steps";
-import { Button } from "@/components/ui/button";
 import { PublicLayout } from "@/components/mirai/SiteChrome";
 import { Hero } from "@/components/mirai/Hero";
 import { FeaturedPlots } from "@/features/plots/FeaturedPlots";
@@ -105,7 +104,7 @@ const fears = [
     icon: FileWarning,
     fear: "Fake documents",
     answer:
-      "Every document is reviewed by a named role, dated, and shown with its status, before you pay a kobo beyond reservation.",
+      "Review available documents with their status, source and date before agreeing a land purchase.",
   },
   {
     icon: Ruler,
@@ -122,8 +121,7 @@ const fears = [
   {
     icon: KeyRound,
     fear: "Never receiving allocation",
-    answer:
-      "A visible stage-by-stage progress record from reservation to deed, with alerts at each step.",
+    answer: "A visible record of your purchase, payments and documents, with updates at each step.",
   },
 ];
 
@@ -179,14 +177,6 @@ export default function Index() {
           <Steps />
         </section>
         <section className="estate-section estate-catalogue" data-reveal>
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <SectionTitle eyebrow="Catalogue" title="Plots open now" />
-            <Button variant="outline" asChild>
-              <Link href="/plots">
-                Explore all plots <ArrowRight />
-              </Link>
-            </Button>
-          </div>
           <FeaturedPlots />
         </section>
         <PaymentOptions />

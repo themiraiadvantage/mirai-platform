@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import { z } from "zod";
 import { AuthGuard, AuthRequest } from "../auth/auth.guard";
+import { CatalogueAccessGuard } from "../payments/catalogue-access.service";
 import { PrismaService } from "../database/prisma.service";
 import { Prisma } from "../generated/prisma/client";
 import { parse } from "./property.validation";
@@ -108,14 +109,12 @@ export class SavedPlotsService {
       this.db.savedPlot.count({ where }),
     ]);
     return {
-      items: rows
-        .slice(0, 30)
-        .map((r) => ({
-          id: r.id,
-          plotId: r.plotId,
-          savedAt: r.createdAt,
-          plot: r.plot.publication === "Published" ? { ...r.plot, publication: undefined } : null,
-        })),
+      items: rows.slice(0, 30).map((r) => ({
+        id: r.id,
+        plotId: r.plotId,
+        savedAt: r.createdAt,
+        plot: r.plot.publication === "Published" ? { ...r.plot, publication: undefined } : null,
+      })),
       total,
       nextCursor: rows.length > 30 ? rows[29].id : null,
     };
@@ -128,10 +127,10 @@ export class SavedPlotsController {
   @Get("ids") ids(@Req() req: AuthRequest) {
     return this.service.ids(req.auth.user.id);
   }
-  @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
+  @Get() @UseGuards(CatalogueAccessGuard) list(@Req() req: AuthRequest, @Query() query: unknown) {
     return this.service.list(req.auth.user.id, query);
   }
-  @Post() save(@Req() req: AuthRequest, @Body() body: unknown) {
+  @Post() @UseGuards(CatalogueAccessGuard) save(@Req() req: AuthRequest, @Body() body: unknown) {
     return this.service.save(req.auth.user.id, body);
   }
 }

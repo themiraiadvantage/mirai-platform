@@ -215,24 +215,6 @@
   color: #354956;
   font-weight: 500;
 }
-.admin-preview-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid #e9dfd1;
-  border-radius: 5px;
-  background: #fbf7f0;
-  padding: 5px 8px;
-  color: #946d39;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.admin-preview-badge i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #b68950;
-}
 .admin-top-add {
   display: flex;
   align-items: center;
@@ -512,6 +494,64 @@
 .admin-table-scroll {
   width: 100%;
   overflow: auto;
+}
+.admin-payment-records {
+  container: payment-records / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.admin-table.admin-payment-table {
+  table-layout: fixed;
+  white-space: normal;
+}
+.admin-payment-table th,
+.admin-payment-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.admin-table.admin-payment-table th,
+.admin-table.admin-payment-table td {
+  padding: 16px 12px;
+}
+.admin-payment-table button {
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 8px 10px;
+  white-space: normal;
+  font-size: 12px;
+}
+@container payment-records (max-width: 680px) {
+  .admin-payment-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-payment-table tbody,
+  .admin-payment-table tr {
+    display: block;
+  }
+  .admin-payment-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid #edf0f2;
+  }
+  .admin-table.admin-payment-table td {
+    display: block;
+    min-width: 0;
+    border: 0;
+    padding: 12px;
+  }
+  .admin-payment-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 6px;
+    color: #526574;
+    font-size: 11px;
+    font-weight: 600;
+  }
 }
 .admin-table {
   width: 100%;
@@ -1043,8 +1083,25 @@
   color: #526574;
   font-size: 12px;
 }
+.admin-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-save-status > svg {
+  flex-shrink: 0;
+}
+.admin-unsaved-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #b57832;
+}
 .admin-savebar > div {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 10px;
 }
 .admin-dialog {
@@ -1466,10 +1523,6 @@
   .admin-top-add {
     display: none;
   }
-  .admin-preview-badge {
-    font-size: 12px;
-    padding: 4px 6px;
-  }
   .admin-topbar > div:last-child {
     gap: 10px;
   }
@@ -1544,14 +1597,15 @@
   .admin-savebar {
     padding: 10px;
     gap: 8px;
+    flex-wrap: wrap;
   }
   .admin-savebar > span {
-    max-width: 100px;
+    max-width: none;
     font-size: 12px;
   }
   .admin-savebar button,
   .admin-savebar a {
-    height: 34px;
+    min-height: 44px;
     padding: 0 10px;
     font-size: 12px;
   }
@@ -1573,9 +1627,6 @@
 @media (max-width: 420px) {
   .admin-form-grid {
     grid-template-columns: 1fr;
-  }
-  .admin-preview-badge i {
-    display: none;
   }
   .admin-breadcrumb {
     font-size: 12px;

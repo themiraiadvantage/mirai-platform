@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { Plot } from "@/lib/data";
+import type { MapPlot } from "@/lib/data";
 
 export default function LandMap({
   plots,
@@ -10,7 +10,7 @@ export default function LandMap({
   onSelect,
   className,
 }: {
-  plots: Plot[];
+  plots: MapPlot[];
   focus?: string;
   onSelect?: (code: string) => void;
   className?: string;

@@ -75,7 +75,7 @@ const questions = [
   ],
   [
     "Where can I follow my ownership progress?",
-    "Your Land Library brings the plot record, payment history, documents, and updates together. The current demo lets you explore this journey with sample records.",
+    "Your Land Library brings your plot records, payment history, documents, and updates together.",
   ],
 ];
 

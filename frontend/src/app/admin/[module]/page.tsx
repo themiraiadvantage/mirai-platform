@@ -5,6 +5,7 @@ const modules = [
   "payments",
   "documents",
   "site-checks",
+  "fencing-tagging",
   "customers",
   "announcements",
   "audit",

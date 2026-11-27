@@ -57,6 +57,7 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   verification EmailVerification?
+  passwordReset BuyerPasswordReset?
   sessions Session[]
   invitations StaffInvitation[]
   announcements Announcement[]
@@ -67,6 +68,29 @@ model User {
   savedPlots SavedPlot[]
   assignedDocuments PlotAsset[] @relation("DocumentRecipient")
   buyerProfile BuyerProfile?
+  buyerPayments BuyerPayment[]
+  showAnnouncements Boolean @default(true)
+  cataloguePayments CataloguePayment[]
+  fencingRequests FencingRequest[]
+}
+
+model CataloguePayment {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reference String @unique
+  amountKobo BigInt
+  mode String @default("test")
+  status String @default("PENDING")
+  authorizationUrl String?
+  providerId String? @unique
+  paidAt DateTime?
+  startsAt DateTime?
+  expiresAt DateTime?
+  checkoutExpiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt, id])
+  @@index([userId, status, expiresAt])
 }
 
 model BuyerProfile {
@@ -147,6 +171,14 @@ model EmailVerification {
   sentAt DateTime?
 }
 
+model BuyerPasswordReset {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
 model Session {
   id String @id @default(uuid())
   userId String
@@ -191,6 +223,7 @@ model PropertyPlot {
   matches CoMatch[]
   reservations PlotReservation[]
   savedBy SavedPlot[]
+  fencingRequests FencingRequest[]
   @@index([publication, createdAt, id])
 }
 
@@ -230,6 +263,7 @@ model PlotAsset {
   createdAt DateTime @default(now())
   allocations CoAllocation[]
   versions DocumentVersion[]
+  purchaseAllocations PlotPurchase[]
   @@index([plotId])
   @@index([recipientId])
 }
@@ -266,6 +300,7 @@ model PlotReservation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   payment ReservationPayment?
+  purchase PlotPurchase?
   @@index([userId, createdAt, id])
   @@index([status, checkoutExpiresAt])
 }
@@ -285,6 +320,49 @@ model ReservationPayment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([createdAt, id])
+}
+
+model PlotPurchase {
+  id String @id @default(uuid())
+  reservationId String @unique
+  reservation PlotReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  plan String
+  createdAt DateTime @default(now())
+  allocatedAt DateTime?
+  documentId String?
+  document PlotAsset? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  instalments PurchaseInstalment[]
+}
+
+model PurchaseInstalment {
+  id String @id @default(uuid())
+  purchaseId String
+  purchase PlotPurchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  number Int
+  amountKobo BigInt
+  dueAt DateTime
+  payments BuyerPayment[]
+  @@unique([purchaseId, number])
+}
+
+model BuyerPayment {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  instalmentId String?
+  instalment PurchaseInstalment? @relation(fields: [instalmentId], references: [id], onDelete: Restrict)
+  coRequestId String?
+  coRequest CoRequest? @relation(fields: [coRequestId], references: [id], onDelete: Restrict)
+  reference String @unique
+  amountKobo BigInt
+  status String @default("PENDING")
+  authorizationUrl String?
+  providerId String? @unique
+  paidAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt, id])
+  @@index([instalmentId, status])
+  @@index([coRequestId, status])
 }
 
 model CoPolicy {
@@ -320,6 +398,7 @@ model CoRequest {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   contributions CoContribution[]
+  payments BuyerPayment[]
   @@index([userId, createdAt, id])
   @@index([plotId, status])
   @@index([matchId])
@@ -359,4 +438,26 @@ model CoAllocation {
   document PlotAsset @relation(fields: [documentId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   @@unique([matchId, userId])
+}
+
+model FencingRequest {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  plotId String?
+  plot PropertyPlot? @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  siteLocation String @default("")
+  service String
+  notes String @default("")
+  scope String @default("")
+  status String @default("REQUESTED")
+  baseKobo BigInt?
+  bufferKobo BigInt?
+  totalKobo BigInt?
+  version Int @default(1)
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, createdAt, id])
+  @@index([status, createdAt, id])
 }

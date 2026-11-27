@@ -11,22 +11,16 @@ import {
   Compass,
   BookOpen,
   Users,
+  Fence,
   LogOut,
   PanelLeftClose,
   PanelLeft,
-  ShieldCheck,
-  ClipboardCheck,
-  ScrollText,
-  Megaphone,
 } from "lucide-react";
 import { Logo } from "./primitives";
 import { WorkspaceLoading } from "./WorkspaceLoading";
 import { signOut, useSession } from "@/lib/session";
 import { toast } from "sonner";
-import { ALERTS, PERMISSIONS } from "@/lib/data";
-import { buyerAlerts } from "@/lib/notifications";
 import { useBuyerNotifications } from "./BuyerNotifications";
-import { useDemo } from "@/lib/demo-store";
 import { cn } from "@/lib/utils";
 
 const buyerLinks = [
@@ -36,29 +30,12 @@ const buyerLinks = [
   ["/dashboard/payments", "Payments", CreditCard],
   ["/dashboard/documents", "Documents", FolderLock],
   ["/dashboard/co-own", "Co-ownership", Users],
+  ["/dashboard/fencing-tagging", "Fencing & Tagging", Fence],
   ["/dashboard/notifications", "Notifications", Bell],
   ["/dashboard/guide", "Buying guide", BookOpen],
 ] as const;
-const adminLinks = [
-  ["dashboard", "Overview", LayoutDashboard],
-  ["plots", "Plots", Map],
-  ["payments", "Payments", CreditCard],
-  ["documents", "Documents", FolderLock],
-  ["site-checks", "Site checks", ClipboardCheck],
-  ["customers", "Customers", Users],
-  ["announcements", "Announcements", Megaphone],
-  ["audit", "Audit trail", ScrollText],
-  ["staff", "Staff", Users],
-] as const;
-export function AppShell({
-  children,
-  admin = false,
-}: {
-  children: React.ReactNode;
-  admin?: boolean;
-}) {
+export function AppShell({ children }: { children: React.ReactNode }) {
   const session = useSession(),
-    demo = useDemo(),
     pathname = usePathname(),
     router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -70,33 +47,7 @@ export function AppShell({
       );
   }, [session, pathname, router]);
   if (!session) return <WorkspaceLoading />;
-  if (admin && !session.staffRole)
-    return (
-      <main className="grid min-h-screen place-items-center p-6 text-center">
-        <div>
-          <ShieldCheck className="mx-auto mb-4 text-gold" />
-          <h1 className="text-3xl">Staff access required</h1>
-          <p className="mt-3 text-muted-foreground">
-            This account does not have access to the staff workspace.
-          </p>
-          <Link href="/sign-in" className="mt-6 inline-block text-primary-bright">
-            Go to sign in →
-          </Link>
-        </div>
-      </main>
-    );
-  const links = admin
-    ? adminLinks
-        .filter(([key]) => PERMISSIONS[session.staffRole!].includes(key))
-        .map(
-          ([key, label, Icon]) =>
-            [key === "dashboard" ? "/admin" : `/admin/${key}`, label, Icon] as const,
-        )
-    : buyerLinks;
-  const unread =
-    buyerAlerts(demo?.owned.map((o) => o.code) || [], undefined).filter(
-      (a) => a.type !== "announcement" && a.unread && !demo?.read.includes(a.id),
-    ).length + notifications.unreadCount;
+  const unread = notifications.unreadCount;
   return (
     <div className="workspace min-h-screen bg-background">
       <aside
@@ -110,17 +61,16 @@ export function AppShell({
         </Link>
         {!collapsed && (
           <div className="mx-6 mb-3 shrink-0 border-b border-border pb-3 text-xs font-medium tracking-wide text-muted-foreground">
-            {admin ? "Staff workspace" : "Personal workspace"}
+            Personal workspace
           </div>
         )}
         <nav
           aria-label="Workspace"
           className="workspace-nav min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-1"
         >
-          {links.map(([href, label, Icon]) => {
+          {buyerLinks.map(([href, label, Icon]) => {
             const active =
-              pathname === href ||
-              (href !== "/dashboard" && href !== "/admin" && pathname.startsWith(href + "/"));
+              pathname === href || (href !== "/dashboard" && pathname.startsWith(href + "/"));
             return (
               <Link
                 key={href}
@@ -200,7 +150,7 @@ export function AppShell({
                       ? "Start co-ownership"
                       : pathname.includes("/plots/")
                         ? "Plot record"
-                        : links.find((l) => l[0] === pathname)?.[1] || "Overview"}
+                        : buyerLinks.find((l) => l[0] === pathname)?.[1] || "Overview"}
               </span>
             </span>
           </div>
@@ -272,7 +222,7 @@ export function AppShell({
         aria-label="Mobile workspace"
         className="fixed inset-x-0 bottom-0 z-50 flex justify-around overflow-x-auto border-t border-border bg-card px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {links.map(([href, label, Icon]) => (
+        {buyerLinks.map(([href, label, Icon]) => (
           <Link
             key={href}
             href={href}

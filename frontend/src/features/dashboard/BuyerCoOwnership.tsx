@@ -1,4 +1,6 @@
 "use client";
+import { BuyerCheckoutButton } from "./BuyerPaymentRecords";
+import { AnnualAccessGate } from "@/features/plots/AnnualAccess";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +23,14 @@ import {
 } from "@/lib/property-api";
 
 export function StartCoOwnership({ workspace = false }: { workspace?: boolean }) {
+  const content = (
+    <AnnualAccessGate>
+      <CoOwnershipApplication workspace={workspace} />
+    </AnnualAccessGate>
+  );
+  return workspace ? content : <PublicLayout>{content}</PublicLayout>;
+}
+function CoOwnershipApplication({ workspace = false }: { workspace?: boolean }) {
   const session = useSession();
   const router = useRouter();
   const [cursor, setCursor] = useState("");
@@ -34,7 +44,7 @@ export function StartCoOwnership({ workspace = false }: { workspace?: boolean })
     nextCursor: string | null;
   }>(
     `/co-ownership/offers?${new URLSearchParams({ ...(cursor ? { cursor } : {}), ...(targetCode ? { q: targetCode } : {}) })}`,
-    false,
+    true,
   );
   const [selected, setSelected] = useState<string>("");
   const [accepted, setAccepted] = useState(false);
@@ -132,7 +142,7 @@ export function StartCoOwnership({ workspace = false }: { workspace?: boolean })
       {policy && !!resource.data?.items.length && (
         <div className="mt-8 grid items-start gap-7 lg:grid-cols-2">
           <article className="surface p-7">
-            <p className="eyebrow">Terms · Version {policy.version}</p>
+            <p className="eyebrow">Co-ownership terms</p>
             <h2 className="mt-3 text-2xl">{policy.title}</h2>
             <p className="mt-5 whitespace-pre-wrap text-base leading-7 text-slate-700">
               {policy.body}
@@ -232,8 +242,7 @@ export function StartCoOwnership({ workspace = false }: { workspace?: boolean })
                       checked={accepted}
                       onChange={(e) => setAccepted(e.target.checked)}
                     />
-                    I have read and accept terms version {policy.version} and the contribution
-                    breakdown shown above.
+                    I have read and accept the terms and the contribution breakdown shown above.
                   </label>
                   {error && (
                     <p role="alert" className="text-red-800">
@@ -260,7 +269,7 @@ export function StartCoOwnership({ workspace = false }: { workspace?: boolean })
       )}
     </section>
   );
-  return workspace ? content : <PublicLayout>{content}</PublicLayout>;
+  return content;
 }
 
 export function BuyerCoOwnership() {
@@ -364,6 +373,14 @@ export function BuyerCoOwnership() {
                 </div>
               ))}
             </div>
+            {r.status === "ACTIVE" && r.offer.total > paidAmount(r) && (
+              <div className="mt-5 space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Pay your outstanding contribution through Paystack.
+                </p>
+                <BuyerCheckoutButton target={{ coRequestId: r.id }} />
+              </div>
+            )}
             {r.status === "WAITING" && (
               <p className="mt-5 text-slate-700">
                 Your request is saved. MIRAI will notify you when a suitable partner match is ready
@@ -400,9 +417,7 @@ export function BuyerCoOwnership() {
               </section>
             )}
             <details className="mt-6 border-t pt-5">
-              <summary className="cursor-pointer font-semibold">
-                Accepted terms · Version {r.policy.version}
-              </summary>
+              <summary className="cursor-pointer font-semibold">Accepted terms</summary>
               <p className="mt-4 whitespace-pre-wrap text-slate-700">{r.policy.body}</p>
             </details>
             {!!r.contributions.length && (

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LivePlotEditor } from "@/features/admin/LiveAdminPlots";
 import { LiveAdminCoOwnership } from "@/features/admin/LiveAdminCoOwnership";
+import { LiveAdminSiteChecks } from "@/features/admin/LiveAdminSiteChecks";
 import { StartCoOwnership, BuyerCoOwnership } from "@/features/dashboard/BuyerCoOwnership";
 import type { CoRequest, LivePlot, Policy } from "@/lib/property-api";
 const mocks = vi.hoisted(() => ({
@@ -26,10 +27,16 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 vi.mock("@/features/admin/admin-auth", () => ({
-  useAdminAccess: () => ({ user: { staffRole: mocks.owner ? "SUPER_ADMIN" : "ADMIN" } }),
+  useAdminAccess: () => ({
+    user: { staffRole: mocks.owner ? "SUPER_ADMIN" : "ADMIN" },
+    permissions: ["site-checks"],
+  }),
 }));
 vi.mock("@/components/mirai/SiteChrome", () => ({
   PublicLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+vi.mock("@/features/plots/AnnualAccess", () => ({
+  AnnualAccessGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 const policy: Policy = {
@@ -116,6 +123,79 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("live property flows", () => {
+  it("saves plot drone footage, previews it after reopening, and removes it", async () => {
+    let record = { ...plot, details: { ...plot.details }, version: plot.version };
+    mocks.auth.mockImplementation((_path: string, options?: RequestInit) => {
+      if (options?.method === "POST")
+        record = { ...record, ...JSON.parse(String(options.body)), version: record.version + 1 };
+      return Promise.resolve(record);
+    });
+    const view = render(<LivePlotEditor code={plot.code} />);
+    await screen.findByLabelText("Title");
+    fireEvent.click(screen.getByRole("button", { name: "Drone footage" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add drone footage" }));
+    fireEvent.change(screen.getByLabelText("Video 1 title"), {
+      target: { value: "Plot aerial tour" },
+    });
+    fireEvent.change(screen.getByLabelText("Video 1 link"), {
+      target: { value: "https://youtu.be/abcdefghijk" },
+    });
+    expect(screen.getByRole("button", { name: "Watch Plot aerial tour" })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Listing saved to MIRAI"));
+    expect(record.details).toMatchObject({
+      droneFootage: [{ title: "Plot aerial tour", url: "https://youtu.be/abcdefghijk" }],
+      siteStatus: plot.details.siteStatus,
+    });
+    view.unmount();
+    render(<LivePlotEditor code={plot.code} />);
+    await screen.findByLabelText("Title");
+    fireEvent.click(screen.getByRole("button", { name: "Drone footage" }));
+    expect(screen.getByLabelText("Video 1 link")).toHaveValue("https://youtu.be/abcdefghijk");
+    fireEvent.click(screen.getByRole("button", { name: "Remove video 1" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
+    await waitFor(() => expect(record.details).toMatchObject({ droneFootage: [] }));
+  });
+  it("records preset and custom checks from the sidebar and reloads the saved assessment", async () => {
+    let assessment = { siteStatus: "Not yet checked", checks: [], version: plot.version };
+    mocks.auth.mockImplementation((path: string, options?: RequestInit) => {
+      if (options?.method === "POST") {
+        assessment = { ...JSON.parse(String(options.body)), version: plot.version + 1 };
+        return Promise.resolve({ version: assessment.version });
+      }
+      return Promise.resolve({ items: [{ ...plot, ...assessment }], total: 1, nextCursor: null });
+    });
+    render(<LiveAdminSiteChecks />);
+    fireEvent.click(await screen.findByRole("button", { name: "Manage assessment" }));
+    fireEvent.change(screen.getByLabelText("Site assessment status"), {
+      target: { value: "Wet weather visit scheduled" },
+    });
+    fireEvent.change(screen.getByLabelText("Check topic"), { target: { value: "Road access" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add check" }));
+    fireEvent.change(screen.getByLabelText("Check topic"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("Custom topic name"), {
+      target: { value: "Seasonal access" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add check" }));
+    fireEvent.change(screen.getAllByLabelText("Finding")[1], { target: { value: "further" } });
+    fireEvent.change(screen.getAllByLabelText("Finding notes")[1], {
+      target: { value: "Repeat after rain." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save assessment" }));
+    expect(await screen.findByText("Wet weather visit scheduled")).toBeInTheDocument();
+    const save = mocks.auth.mock.calls.find((call) => call[1]?.method === "POST")!;
+    expect(save[0]).toBe(`/admin/plots/${plot.id}/site-checks`);
+    expect(JSON.parse(save[1].body)).toMatchObject({
+      version: plot.version,
+      siteStatus: "Wet weather visit scheduled",
+      checks: [
+        { label: "Road access" },
+        { label: "Seasonal access", result: "further", notes: "Repeat after rain." },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Manage assessment" }));
+    expect(screen.getByDisplayValue("Repeat after rain.")).toBeInTheDocument();
+  });
   it("saves admin drafts through the API with workspace defaults and no browser record", async () => {
     mocks.auth.mockImplementation((path: string, options?: RequestInit) => {
       if (!options) return Promise.resolve({ reservationFee: 45000, accessMonths: 9 });
@@ -218,13 +298,12 @@ describe("live property flows", () => {
       publication: "Draft",
     });
   });
-  it("lists exactly what is missing and opens Files with the required document visibility selected", async () => {
+  it("groups publishing issues and opens Files with an optional land brochure upload", async () => {
     const issues = [
       {
-        code: "document",
+        code: "public-file",
         section: "Files",
-        message:
-          "Upload at least one Public listing document. Private allocation documents do not count.",
+        message: "Add one listing photo, land brochure or public listing document.",
       },
     ];
     const failure = Object.assign(
@@ -235,14 +314,23 @@ describe("live property flows", () => {
       options ? Promise.reject(failure) : Promise.resolve(plot),
     );
     render(<LivePlotEditor code={plot.code} />);
-    await screen.findByLabelText("Title");
+    const title = await screen.findByLabelText("Title");
+    expect(screen.getAllByRole("button", { name: "Save changes" })[0]).toBeDisabled();
+    fireEvent.change(title, { target: { value: "Updated plot title" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
     expect(await screen.findByRole("alert")).toHaveTextContent(issues[0].message);
+    expect(screen.getByText("Complete these items to publish.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).not.toHaveTextContent(
       "Upload at least one file as a Listing photo",
     );
     fireEvent.click(screen.getByRole("button", { name: "Open Files" }));
-    expect(screen.getByLabelText("File visibility")).toHaveValue("LISTING_DOCUMENT");
+    expect(screen.getByLabelText("File visibility")).toHaveValue("PHOTO");
+    expect(screen.getByRole("option", { name: "Land brochure" })).toHaveValue("BROCHURE");
+    fireEvent.change(screen.getByLabelText("File visibility"), { target: { value: "BROCHURE" } });
+    expect(screen.getByLabelText("Upload file (up to 5 MB)")).toHaveAttribute(
+      "accept",
+      "application/pdf,image/png,image/jpeg,image/webp",
+    );
   });
   it("offers a draft save when publishing a new plot fails", async () => {
     mocks.auth.mockImplementation((path: string, options?: RequestInit) => {
@@ -265,9 +353,14 @@ describe("live property flows", () => {
       return Promise.resolve({ ...plot, ...values });
     });
     render(<LivePlotEditor code="new" />);
-    fireEvent.change(await screen.findByLabelText("Plot code"), { target: { value: "TEST-NEW" } });
+    await screen.findByLabelText("Plot code");
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     fireEvent.change(screen.getByLabelText("Publication"), { target: { value: "Published" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a plot code in Details");
+    expect(mocks.auth.mock.calls.some((c) => c[1]?.method === "POST")).toBe(false);
+    fireEvent.change(screen.getByLabelText("Plot code"), { target: { value: "TEST-NEW" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
     fireEvent.click(await screen.findByRole("button", { name: "Save as draft" }));
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/admin/plots/TEST-NEW"));
@@ -279,7 +372,13 @@ describe("live property flows", () => {
   });
   it("requires published terms and explicit consent before submitting a buyer request", async () => {
     mocks.api.mockResolvedValue({ items: [plot], policy, nextCursor: null });
-    mocks.auth.mockResolvedValue(request);
+    mocks.auth.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.startsWith("/co-ownership/offers")
+          ? { items: [plot], policy, nextCursor: null }
+          : request,
+      ),
+    );
     render(<StartCoOwnership workspace />);
     fireEvent.click(await screen.findByRole("button", { name: /MR-LIVE/ }));
     fireEvent.click(screen.getByRole("button", { name: "Review selected plot" }));
@@ -301,10 +400,11 @@ describe("live property flows", () => {
   });
   it("shows a real empty state when no published opportunities exist", async () => {
     mocks.api.mockResolvedValue({ items: [], policy: null, nextCursor: null });
+    mocks.auth.mockResolvedValue({ items: [], policy: null, nextCursor: null });
     render(<StartCoOwnership workspace />);
     expect(await screen.findByText("No co-ownership plots available yet")).toBeInTheDocument();
     expect(screen.queryByText(/MR-4092/)).not.toBeInTheDocument();
-    expect(mocks.auth).not.toHaveBeenCalled();
+    expect(mocks.auth.mock.calls.some((call) => call[1]?.method === "POST")).toBe(false);
   });
   it("binds agreement acceptance to the displayed match and retains server failures", async () => {
     mocks.auth.mockImplementation((path: string, options?: RequestInit) =>

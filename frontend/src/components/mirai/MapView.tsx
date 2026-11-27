@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import type { Plot } from "@/lib/data";
+import type { MapPlot } from "@/lib/data";
 import { ParcelSvg } from "./primitives";
 const LandMap = dynamic(() => import("./LandMap"), {
   ssr: false,
@@ -10,7 +10,7 @@ const LandMap = dynamic(() => import("./LandMap"), {
   ),
 });
 export function MapView(props: {
-  plots: Plot[];
+  plots: MapPlot[];
   focus?: string;
   onSelect?: (code: string) => void;
   className?: string;

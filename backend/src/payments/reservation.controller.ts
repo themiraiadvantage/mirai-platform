@@ -15,13 +15,16 @@ import { StaffGuard } from "../auth/staff.guard";
 import { pageInput, parse } from "../property/property.validation";
 import { ReservationService } from "./reservation.service";
 import type { Request } from "express";
+import { z } from "zod";
+
+const paymentPageInput = pageInput.extend({ limit: z.literal("10").transform(Number).optional() });
 
 @Controller("reservations")
 @UseGuards(AuthGuard)
 export class ReservationsController {
   constructor(private readonly service: ReservationService) {}
   @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
-    return this.service.list(req.auth.user.id, parse(pageInput, query));
+    return this.service.list(req.auth.user.id, parse(paymentPageInput, query));
   }
   @Post("checkout") checkout(@Req() req: AuthRequest, @Body() body: unknown) {
     return this.service.initialize(req.auth.user.id, body);
@@ -43,7 +46,7 @@ export class AdminReservationsController {
 export class AdminPaymentsController {
   constructor(private readonly service: ReservationService) {}
   @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
-    return this.service.list(req.auth.user.id, parse(pageInput, query), "payments");
+    return this.service.list(req.auth.user.id, parse(paymentPageInput, query), "payments");
   }
   @Post("verify") verify(@Req() req: AuthRequest, @Body("reference") reference: unknown) {
     return this.service.verify(req.auth.user.id, reference, true);

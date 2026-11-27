@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ArrowLeft, CheckCircle2, LoaderCircle, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePropertySearch, propertyNaira as naira } from "@/lib/property-api";
 import { authenticatedRequest } from "@/lib/announcement-api";
@@ -21,7 +22,16 @@ import {
 import { PageHead, Panel, Field, Badge, Empty, SearchBox } from "./admin-ui";
 import { PlotEvidenceEditor } from "./PlotEvidenceEditor";
 import { PropertyImage } from "@/components/mirai/PropertyImage";
+import { DroneFootageEditor } from "./DroneFootageEditor";
+import { droneVideoSource } from "@/lib/drone-footage";
 import { NIGERIA_STATES, nigeriaStateName } from "@/lib/nigeria-map";
+
+const fileLabels: Record<Asset["kind"], string> = {
+  PHOTO: "Listing photo",
+  LISTING_DOCUMENT: "Public listing document",
+  BROCHURE: "Land brochure",
+  PRIVATE_DOCUMENT: "Private allocation document",
+};
 
 export function LiveAdminPlots({ catalogue = false }: { catalogue?: boolean }) {
   const [q, setQ] = useState("");
@@ -240,14 +250,35 @@ export function LivePlotEditor({ code }: { code: string }) {
   }
   async function save(asDraft = false) {
     if (!plot || busy) return;
-    setBusy(true);
     setError("");
     setPublicationIssues([]);
+    if (
+      plot.details.droneFootage?.some(
+        (video) => !video.title.trim() || !droneVideoSource(video.url),
+      )
+    ) {
+      setTab("Drone footage");
+      setError(
+        "Add a title and a valid video link for each drone video, or remove the unfinished video.",
+      );
+      return;
+    }
+    const plotCode = plot.code.trim();
+    if (!plot.id && !/^[A-Z0-9-]{3,30}$/.test(plotCode)) {
+      setTab("Details");
+      setError(
+        plotCode
+          ? "Use 3 to 30 uppercase letters, numbers or hyphens in the plot code, for example EPE-001."
+          : "Enter a plot code in Details before saving, for example EPE-001.",
+      );
+      return;
+    }
+    setBusy(true);
     try {
       const { id } = plot;
       // API records also contain server-owned metadata. Submit only editable fields.
       const values = {
-        code: plot.code,
+        code: plot.id ? plot.code : plotCode,
         title: plot.title,
         description: plot.description,
         location: plot.location,
@@ -316,6 +347,7 @@ export function LivePlotEditor({ code }: { code: string }) {
     "Map & boundaries",
     "Site checks",
     "Files",
+    "Drone footage",
     "Co-ownership",
     "Publish",
   ];
@@ -325,48 +357,48 @@ export function LivePlotEditor({ code }: { code: string }) {
         title={isNew ? "Add a plot" : plot.title || plot.code}
         description="Save the draft before uploading files. Published listings appear in the buyer catalogue."
         action={
-          <Button onClick={() => void save()} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy || (!!plot.id && !dirty)}>
             {busy ? "Saving…" : "Save changes"}
           </Button>
         }
       />
-      {error && (
+      {!!publicationIssues.length && (
+        <p className="mb-5 text-sm text-slate-500">
+          <span className="font-semibold text-red-600">*</span> Required to publish. You can save an
+          incomplete listing as a draft.
+        </p>
+      )}
+      {error && !publicationIssues.length && (
         <div role="alert" className="surface mb-5 p-5 text-red-800">
           <p className="font-semibold">{error}</p>
-          {!!publicationIssues.length && (
-            <ul className="mt-4 space-y-3">
-              {publicationIssues.map((issue) => (
-                <li
-                  key={issue.code}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50/50 p-3"
-                >
-                  <span className="min-w-0 flex-1 text-sm leading-6">{issue.message}</span>
-                  {issue.code === "draft" ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void save(true)}
-                    >
-                      Save as draft
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setTab(issue.section);
-                        if (issue.code === "photo") setKind("PHOTO");
-                        if (issue.code === "document") setKind("LISTING_DOCUMENT");
-                      }}
-                    >
-                      Open {issue.section}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+        </div>
+      )}
+      {!!publicationIssues.length && (
+        <div role="alert" className="mb-6 text-sm text-red-700">
+          <p className="mb-2 font-semibold">Complete these items to publish.</p>
+          <ul className="space-y-2">
+            {publicationIssues.map((issue) => (
+              <li key={issue.code} className="flex items-baseline gap-2">
+                <span aria-hidden="true" className="shrink-0">
+                  •
+                </span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 leading-6">
+                  <span>{issue.message}</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="shrink-0 font-medium underline underline-offset-4 hover:text-red-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-50"
+                    onClick={() => {
+                      if (issue.code === "draft") void save(true);
+                      else setTab(issue.section);
+                    }}
+                  >
+                    {issue.code === "draft" ? "Save as draft" : `Open ${issue.section}`}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       <div className="admin-tabs">
@@ -380,6 +412,13 @@ export function LivePlotEditor({ code }: { code: string }) {
         <div className="admin-panel-body admin-form">
           {tab === "Map & boundaries" && <PlotEvidenceEditor plot={plot} change={change} />}
           {tab === "Site checks" && <PlotEvidenceEditor plot={plot} change={change} site />}
+          {tab === "Drone footage" && (
+            <DroneFootageEditor
+              videos={plot.details.droneFootage || []}
+              disabled={busy}
+              change={(droneFootage) => change({ details: { ...plot.details, droneFootage } })}
+            />
+          )}
           {tab === "Details" && (
             <>
               <div className="admin-form-grid">
@@ -391,9 +430,11 @@ export function LivePlotEditor({ code }: { code: string }) {
                     ["LGA", "lga"],
                   ] as const
                 ).map(([label, key]) => (
-                  <Field key={key} label={label}>
+                  <Field key={key} label={label} required>
                     <input
+                      aria-required="true"
                       value={plot[key]}
+                      placeholder={key === "code" ? "EPE-001" : undefined}
                       disabled={key === "code" && !!plot.id}
                       onChange={(e) =>
                         change({
@@ -403,8 +444,9 @@ export function LivePlotEditor({ code }: { code: string }) {
                     />
                   </Field>
                 ))}
-                <Field label="State">
+                <Field label="State" required>
                   <select
+                    aria-required="true"
                     value={nigeriaStateName(plot.state) || plot.state}
                     onChange={(e) => change({ state: e.target.value })}
                   >
@@ -419,8 +461,9 @@ export function LivePlotEditor({ code }: { code: string }) {
                     ))}
                   </select>
                 </Field>
-                <Field label="Size (sqm)">
+                <Field label="Size (sqm)" required>
                   <input
+                    aria-required="true"
                     type="number"
                     min="0"
                     value={plot.size}
@@ -428,8 +471,9 @@ export function LivePlotEditor({ code }: { code: string }) {
                   />
                 </Field>
               </div>
-              <Field label="Description">
+              <Field label="Description" required>
                 <textarea
+                  aria-required="true"
                   rows={5}
                   value={plot.description}
                   onChange={(e) => change({ description: e.target.value })}
@@ -484,12 +528,11 @@ export function LivePlotEditor({ code }: { code: string }) {
                     ["Legal fee (₦)", "legalFee"],
                     ["Survey fee (₦)", "surveyFee"],
                     ["Documentation fee (₦)", "documentationFee"],
-                    ["Reservation fee (₦)", "reservationFee"],
-                    ["Access period (months)", "accessMonths"],
                   ] as const
                 ).map(([label, key]) => (
-                  <Field key={key} label={label}>
+                  <Field key={key} label={label} required={key === "price"}>
                     <input
+                      aria-required={key === "price"}
                       type="number"
                       min="0"
                       value={plot[key]}
@@ -498,7 +541,7 @@ export function LivePlotEditor({ code }: { code: string }) {
                   </Field>
                 ))}
               </div>
-              <Field label="Payment plans">
+              <Field label="Payment plans" required hint="Select at least one payment plan.">
                 <div className="flex flex-wrap gap-5">
                   {(["Outright", "3mo", "6mo"] as const).map((plan) => (
                     <label key={plan} className="flex items-center gap-2">
@@ -526,8 +569,8 @@ export function LivePlotEditor({ code }: { code: string }) {
           {tab === "Files" && (
             <>
               <p>
-                Photos and listing documents are visible when the plot is published. Private
-                documents are accessible only to staff and the allocated buyer.
+                Photos, brochures and public listing documents appear on the published listing.
+                Private allocation documents are shared with the allocated buyer.
               </p>
               {!plot.id ? (
                 <p>Save your draft to upload files.</p>
@@ -541,11 +584,22 @@ export function LivePlotEditor({ code }: { code: string }) {
                       >
                         <option value="PHOTO">Listing photo</option>
                         <option value="LISTING_DOCUMENT">Public listing document</option>
+                        <option value="BROCHURE">Land brochure</option>
                         <option value="PRIVATE_DOCUMENT">Private allocation document</option>
                       </select>
                     </Field>
-                    <Field label="Upload file (up to 5 MB)">
+                    <Field
+                      label="Upload file (up to 5 MB)"
+                      required={
+                        kind !== "PRIVATE_DOCUMENT" &&
+                        !plot.assets.some((asset) => asset.kind !== "PRIVATE_DOCUMENT")
+                      }
+                    >
                       <input
+                        aria-required={
+                          kind !== "PRIVATE_DOCUMENT" &&
+                          !plot.assets.some((asset) => asset.kind !== "PRIVATE_DOCUMENT")
+                        }
                         type="file"
                         disabled={busy}
                         accept={
@@ -572,7 +626,7 @@ export function LivePlotEditor({ code }: { code: string }) {
                           />
                         )}
                         <strong className="block break-words">{a.name}</strong>
-                        <p className="my-2 text-sm">{a.kind.replaceAll("_", " ")}</p>
+                        <p className="my-2 text-sm">{fileLabels[a.kind]}</p>
                         <button
                           className="admin-text-link"
                           onClick={() =>
@@ -634,8 +688,9 @@ export function LivePlotEditor({ code }: { code: string }) {
                 published co-ownership terms.
               </p>
               <div className="admin-form-grid">
-                <Field label="Contribution period (months)">
+                <Field label="Contribution period (months)" required={plot.coEnabled}>
                   <input
+                    aria-required={plot.coEnabled}
                     type="number"
                     min="1"
                     max="120"
@@ -691,21 +746,48 @@ export function LivePlotEditor({ code }: { code: string }) {
                 </Field>
               </div>
               <p>
-                Publishing requires complete listing details, a photo and a public listing document.
-                Existing buyer requests retain their accepted prices and terms.
+                Publishing requires complete listing details, boundary corners and at least one
+                public file. Choose a photo, land brochure or public listing document. Existing
+                buyer requests retain their accepted prices and terms.
               </p>
             </>
           )}
         </div>
       </Panel>
       <div className="admin-savebar">
-        <span>{dirty ? "You have unsaved changes" : plot.id ? "Saved to MIRAI" : "New draft"}</span>
+        <span className="admin-save-status" role="status" aria-live="polite">
+          {busy ? (
+            <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+          ) : dirty || !plot.id ? (
+            <span className="admin-unsaved-dot" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={16} aria-hidden="true" />
+          )}
+          {busy
+            ? "Updating listing…"
+            : dirty
+              ? "Unsaved changes"
+              : plot.id
+                ? "All changes saved"
+                : "New draft"}
+        </span>
         <div>
-          <Button variant="outline" asChild>
-            <Link href="/admin/plots">Back to plots</Link>
+          <Button variant="ghost" asChild>
+            <Link href="/admin/plots">
+              <ArrowLeft size={16} aria-hidden="true" /> Back to plots
+            </Link>
           </Button>
-          <Button disabled={busy} onClick={() => void save()}>
-            Save changes
+          <Button
+            disabled={busy || (!!plot.id && !dirty)}
+            onClick={() => void save()}
+            className="min-w-36"
+          >
+            {busy ? (
+              <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Save size={16} aria-hidden="true" />
+            )}
+            {busy ? "Saving…" : "Save changes"}
           </Button>
         </div>
       </div>

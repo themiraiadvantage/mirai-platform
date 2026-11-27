@@ -20,9 +20,9 @@ import {
   ChevronDown,
   Handshake,
   Plus,
+  Fence,
 } from "lucide-react";
 import { Logo } from "@/components/mirai/primitives";
-import { ADMIN_STORAGE_KEY, AdminProvider, useAdmin } from "./admin-store";
 import { AdminGate, AdminPageAccess, STAFF_ROLES, useAdminAccess } from "./admin-auth";
 import { signOut } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,7 @@ export const ADMIN_NAV = [
   { label: "Reservations", path: "/admin/reservations", icon: CalendarClock, group: "OPERATIONS" },
   { label: "Payments", path: "/admin/payments", icon: Wallet, group: "OPERATIONS" },
   { label: "Site checks", path: "/admin/site-checks", icon: ClipboardCheck, group: "OPERATIONS" },
+  { label: "Fencing & Tagging", path: "/admin/fencing-tagging", icon: Fence, group: "OPERATIONS" },
   { label: "Co-ownership", path: "/admin/co-ownership", icon: Handshake, group: "OPERATIONS" },
   { label: "Announcements", path: "/admin/announcements", icon: Megaphone, group: "MANAGEMENT" },
   { label: "Staff & access", path: "/admin/staff", icon: Users, group: "MANAGEMENT" },
@@ -55,7 +56,6 @@ function Shell({ children }: { children: React.ReactNode }) {
     .map((x) => x[0])
     .slice(0, 2)
     .join("");
-  const { storageError } = useAdmin();
   const current = [...ADMIN_NAV]
     .reverse()
     .find(
@@ -144,10 +144,6 @@ function Shell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
           <div className="flex items-center gap-4">
-            <span className="admin-preview-badge">
-              <i />
-              Operations preview
-            </span>
             {permitted("/admin/plots") && (
               <Link href="/admin/plots/new" className="admin-top-add">
                 <Plus size={16} />
@@ -169,11 +165,6 @@ function Shell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
-        {storageError && (
-          <p role="alert" className="admin-storage-warning">
-            {storageError}
-          </p>
-        )}
         {signoutError && (
           <p role="alert" className="admin-storage-warning">
             {signoutError}
@@ -189,26 +180,12 @@ function Shell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-function AuthenticatedShell({ children }: { children: React.ReactNode }) {
-  const access = useAdminAccess();
-  return (
-    <AdminProvider
-      key={access.user.id}
-      storageKey={`${ADMIN_STORAGE_KEY}:${access.user.id}`}
-      actor={access.user.name}
-      liveSettings
-      frame={Shell}
-    >
-      {children}
-    </AdminProvider>
-  );
-}
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/admin/login" || pathname === "/admin/set-password") return children;
   return (
     <AdminGate>
-      <AuthenticatedShell>{children}</AuthenticatedShell>
+      <Shell>{children}</Shell>
     </AdminGate>
   );
 }

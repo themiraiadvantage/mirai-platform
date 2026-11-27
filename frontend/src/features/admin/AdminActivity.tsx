@@ -9,7 +9,7 @@ import {
   type ActivityEvent,
   type ActivityPage,
 } from "@/lib/activity";
-import { downloadText } from "@/lib/demo-store";
+import { downloadText } from "./download";
 import { STAFF_ROLES } from "./admin-auth";
 import { Empty, Modal, PageHead, Panel, SearchBox } from "./admin-ui";
 
@@ -37,6 +37,7 @@ const valueLabel = (value: unknown) =>
         : String(value);
 const roleLabel = (role: string) =>
   role === "SYSTEM" ? "System" : (STAFF_ROLES[role as keyof typeof STAFF_ROLES] ?? role);
+const PAGE_SIZE = 10;
 
 export function AdminActivity() {
   const [page, setPage] = useState<ActivityPage>({ items: [], total: 0, nextCursor: null });
@@ -46,7 +47,7 @@ export function AdminActivity() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [cursors, setCursors] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<ActivityEvent | null>(null);
   const version = useRef(0);
@@ -55,43 +56,27 @@ export function AdminActivity() {
     return () => clearTimeout(timer);
   }, [search]);
   const load = useCallback(
-    async (cursor?: string) => {
+    async (pageCursors: string[] = []) => {
       const request = ++version.current;
-      if (cursor) setLoadingMore(true);
-      else setLoading(true);
+      setLoading(true);
+      setError("");
       try {
-        const params = new URLSearchParams();
+        const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
         if (query) params.set("q", query);
         if (category) params.set("category", category);
         if (from) params.set("from", new Date(`${from}T00:00:00+01:00`).toISOString());
         if (to) params.set("to", new Date(`${to}T23:59:59.999+01:00`).toISOString());
+        const cursor = pageCursors.at(-1);
         if (cursor) params.set("cursor", cursor);
-        const response = await authenticatedRequest<ActivityPage>(
-          `/admin/activity${params.size ? `?${params}` : ""}`,
-        );
+        const response = await authenticatedRequest<ActivityPage>(`/admin/activity?${params}`);
         if (request !== version.current) return;
-        setPage((previous) =>
-          cursor
-            ? {
-                ...response,
-                items: [
-                  ...previous.items,
-                  ...response.items.filter(
-                    (item) => !previous.items.some((old) => old.id === item.id),
-                  ),
-                ],
-              }
-            : response,
-        );
-        setError("");
+        setPage(response);
+        setCursors(pageCursors);
       } catch (e) {
         if (request === version.current)
           setError(e instanceof Error ? e.message : "Could not load activity history.");
       } finally {
-        if (request === version.current) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
+        if (request === version.current) setLoading(false);
       }
     },
     [query, category, from, to],
@@ -115,7 +100,7 @@ export function AdminActivity() {
             </Button>
             <Button
               variant="outline"
-              disabled={!page.items.length || loading}
+              disabled={!page.items.length || loading || !!error}
               onClick={() =>
                 downloadText(
                   "mirai-activity.csv",
@@ -212,12 +197,17 @@ export function AdminActivity() {
                     </p>
                   </td>
                 </tr>
-              ) : (
+              ) : !error ? (
                 page.items.map((item) => (
                   <tr key={item.id}>
                     <td className="whitespace-nowrap">{announcementDate(item.createdAt)}</td>
                     <td>
                       <strong>{item.actorName}</strong>
+                      {item.actorEmail && (
+                        <small className="break-all !text-xs !text-slate-500">
+                          {item.actorEmail}
+                        </small>
+                      )}
                       <small>{roleLabel(item.actorRole)}</small>
                     </td>
                     <td>
@@ -226,14 +216,18 @@ export function AdminActivity() {
                     </td>
                     <td className="admin-activity-target">{item.targetLabel}</td>
                     <td className="admin-audit-detail">
-                      <p>{item.detail}</p>
+                      <p className="line-clamp-2 w-64 max-w-full break-words" title={item.detail}>
+                        {item.detail.length > 100
+                          ? `${item.detail.slice(0, 97).trimEnd()}…`
+                          : item.detail}
+                      </p>
                       <button className="admin-text-link mt-2" onClick={() => setSelected(item)}>
                         View details
                       </button>
                     </td>
                   </tr>
                 ))
-              )}
+              ) : null}
             </tbody>
           </table>
         </div>
@@ -252,16 +246,29 @@ export function AdminActivity() {
           />
         )}
       </Panel>
-      {page.nextCursor && !loading && (
-        <div className="mt-6 text-center">
+      {page.total > 0 && !loading && !error && (
+        <nav
+          aria-label="Activity history pagination"
+          className="mt-6 flex flex-wrap items-center justify-center gap-4"
+        >
           <Button
             variant="outline"
-            disabled={loadingMore}
-            onClick={() => void load(page.nextCursor!)}
+            disabled={!cursors.length}
+            onClick={() => void load(cursors.slice(0, -1))}
           >
-            {loadingMore ? "Loading…" : "Load older events"}
+            Previous
           </Button>
-        </div>
+          <span aria-live="polite">
+            Page {cursors.length + 1} of {Math.ceil(page.total / PAGE_SIZE)}
+          </span>
+          <Button
+            variant="outline"
+            disabled={!page.nextCursor}
+            onClick={() => page.nextCursor && void load([...cursors, page.nextCursor])}
+          >
+            Next
+          </Button>
+        </nav>
       )}
       <Modal
         open={Boolean(selected)}
@@ -281,6 +288,11 @@ export function AdminActivity() {
                 <dt>Team member</dt>
                 <dd>
                   {selected.actorName} · {roleLabel(selected.actorRole)}
+                  {selected.actorEmail && (
+                    <span className="mt-1 block break-all text-xs text-slate-500">
+                      {selected.actorEmail}
+                    </span>
+                  )}
                 </dd>
               </div>
               <div>
@@ -289,7 +301,9 @@ export function AdminActivity() {
               </div>
               <div>
                 <dt>Details</dt>
-                <dd>{selected.detail}</dd>
+                <dd className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  {selected.detail}
+                </dd>
               </div>
             </dl>
             {selected.changes && Object.keys(selected.changes).length > 0 && (

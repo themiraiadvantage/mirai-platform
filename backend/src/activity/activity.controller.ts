@@ -16,6 +16,7 @@ import { PrismaService } from "../database/prisma.service";
 
 export class ActivityQuery {
   @IsOptional() @IsUUID() cursor?: string;
+  @IsOptional() @IsIn(["10"]) limit?: string;
   @IsOptional()
   @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
   @IsString()
@@ -67,16 +68,18 @@ export class ActivityController {
           }
         : {}),
     };
+    const limit = query.limit ? Number(query.limit) : 50;
     const [rows, total] = await Promise.all([
       this.db.activityEvent.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 51,
+        take: limit + 1,
         ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
         select: {
           id: true,
           category: true,
           action: true,
+          actorId: true,
           actorName: true,
           actorRole: true,
           targetLabel: true,
@@ -87,6 +90,22 @@ export class ActivityController {
       }),
       this.db.activityEvent.count({ where }),
     ]);
-    return { items: rows.slice(0, 50), total, nextCursor: rows.length > 50 ? rows[49].id : null };
+    const shown = rows.slice(0, limit);
+    const actorIds = [...new Set(shown.flatMap((row) => (row.actorId ? [row.actorId] : [])))];
+    const actors = actorIds.length
+      ? await this.db.user.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, email: true },
+        })
+      : [];
+    const emails = new Map(actors.map((actor) => [actor.id, actor.email]));
+    return {
+      items: shown.map(({ actorId, ...row }) => ({
+        ...row,
+        actorEmail: actorId ? (emails.get(actorId) ?? null) : null,
+      })),
+      total,
+      nextCursor: rows.length > limit ? rows[limit - 1].id : null,
+    };
   }
 }

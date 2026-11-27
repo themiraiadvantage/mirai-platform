@@ -14,17 +14,29 @@ import {
 } from "@/lib/property-api";
 import { MapView } from "@/components/mirai/MapView";
 import { PropertyImage } from "@/components/mirai/PropertyImage";
+import { DroneVideoPlayer } from "@/components/mirai/DroneVideoPlayer";
+import { droneVideoSource } from "@/lib/drone-footage";
 import { toast } from "sonner";
-import { ReservationCheckout } from "./ReservationCheckout";
+import { AnnualAccessGate } from "./AnnualAccess";
+import { downloadDocument } from "@/lib/document-api";
 import { SavePlotButton } from "@/components/mirai/SavedPlots";
+import { COMPANY } from "@/lib/company";
 
 export function LiveCatalogue({ workspace = false }: { workspace?: boolean }) {
+  const content = (
+    <AnnualAccessGate>
+      <CatalogueContent workspace={workspace} />
+    </AnnualAccessGate>
+  );
+  return workspace ? content : <PublicLayout>{content}</PublicLayout>;
+}
+function CatalogueContent({ workspace = false }: { workspace?: boolean }) {
   const [q, setQ] = useState("");
   const search = usePropertySearch(q);
   const [cursor, setCursor] = useState("");
   const resource = usePropertyResource<Page<LivePlot>>(
     `/plots?${new URLSearchParams({ ...(search ? { q: search } : {}), ...(cursor ? { cursor } : {}) })}`,
-    false,
+    true,
   );
   const base = workspace ? "/dashboard/explore" : "/plots";
   const content = (
@@ -135,9 +147,19 @@ export function LiveCatalogue({ workspace = false }: { workspace?: boolean }) {
       </div>
     </section>
   );
-  return workspace ? content : <PublicLayout>{content}</PublicLayout>;
+  return content;
 }
-export function LivePlotDetail({
+export function LivePlotDetail(props: { code: string; workspace?: boolean; admin?: boolean }) {
+  const content = props.admin ? (
+    <PlotDetailContent {...props} />
+  ) : (
+    <AnnualAccessGate>
+      <PlotDetailContent {...props} />
+    </AnnualAccessGate>
+  );
+  return props.workspace || props.admin ? content : <PublicLayout>{content}</PublicLayout>;
+}
+function PlotDetailContent({
   code,
   workspace = false,
   admin = false,
@@ -148,7 +170,7 @@ export function LivePlotDetail({
 }) {
   const resource = usePropertyResource<LivePlot>(
     `${admin ? "/admin" : ""}/plots/${encodeURIComponent(code)}`,
-    admin,
+    true,
   );
   const p = resource.data;
   const [photoId, setPhotoId] = useState("");
@@ -214,6 +236,21 @@ export function LivePlotDetail({
                   Coordinates: {p.details.latitude}, {p.details.longitude}
                 </p>
               </article>
+              {!!p.details.droneFootage?.some((video) => droneVideoSource(video.url)) && (
+                <article className="surface mt-6 p-6">
+                  <h2 className="text-2xl">Drone footage</h2>
+                  <p className="mt-2 text-sm text-slate-600">
+                    A closer look at the plot and its surroundings, from above.
+                  </p>
+                  <div className="mt-5 space-y-6">
+                    {p.details.droneFootage
+                      .filter((video) => droneVideoSource(video.url))
+                      .map((video, index) => (
+                        <DroneVideoPlayer key={`${index}-${video.url}`} footage={video} />
+                      ))}
+                  </div>
+                </article>
+              )}
               <article className="surface mt-6 overflow-hidden p-6">
                 <h2 className="text-2xl">Map and boundaries</h2>
                 <div className="mt-5 h-80 overflow-hidden rounded-xl border">
@@ -258,7 +295,7 @@ export function LivePlotDetail({
                 <p className="mt-3 text-slate-700">{p.details.docSummary}</p>
                 <div className="mt-4 space-y-3">
                   {p.assets
-                    .filter((a) => a.kind === "LISTING_DOCUMENT")
+                    .filter((a) => a.kind === "LISTING_DOCUMENT" || a.kind === "BROCHURE")
                     .map((a) =>
                       admin ? (
                         <button
@@ -268,18 +305,22 @@ export function LivePlotDetail({
                             void openPrivateAsset(a.id, true).catch((e) => toast.error(e.message))
                           }
                         >
+                          {a.kind === "BROCHURE" ? "Land brochure · " : ""}
                           {a.name} ↗
                         </button>
                       ) : (
-                        <a
+                        <button
                           key={a.id}
-                          className="block rounded-xl border p-4 font-medium"
-                          href={assetUrl(a.id)}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          className="block w-full rounded-xl border p-4 text-left font-medium"
+                          onClick={() =>
+                            void downloadDocument(`/plots/documents/${a.id}`, a.name).catch((e) =>
+                              toast.error(e.message),
+                            )
+                          }
                         >
+                          {a.kind === "BROCHURE" ? "Land brochure · " : ""}
                           {a.name} ↗
-                        </a>
+                        </button>
                       ),
                     )}
                 </div>
@@ -294,7 +335,6 @@ export function LivePlotDetail({
                   ["Legal fee", p.legalFee],
                   ["Survey fee", p.surveyFee],
                   ["Documentation", p.documentationFee],
-                  ["Reservation / access fee", p.reservationFee],
                 ].map(([label, amount]) => (
                   <div key={String(label)} className="flex justify-between gap-4 py-3">
                     <dt>{label}</dt>
@@ -303,7 +343,21 @@ export function LivePlotDetail({
                 ))}
               </dl>
               {!admin && <SavePlotButton plotId={p.id} code={p.code} className="mt-5 w-full" />}
-              {!admin && <ReservationCheckout plot={p} />}
+              {!admin && (
+                <p className="mt-5 border-t pt-5 text-sm leading-6 text-slate-600">
+                  Your annual pass covers access to this listing. Contact MIRAI to discuss buying
+                  this plot and agree a purchase schedule.
+                </p>
+              )}
+              {!admin && (
+                <Button asChild className="mt-4 w-full">
+                  <a
+                    href={`mailto:${COMPANY.supportEmail}?subject=${encodeURIComponent("Plot enquiry " + p.code)}`}
+                  >
+                    Ask about this plot
+                  </a>
+                </Button>
+              )}
               {p.coEnabled &&
                 p.size >= 500 &&
                 p.verification === "verified" &&
@@ -337,5 +391,5 @@ export function LivePlotDetail({
       )}
     </section>
   );
-  return workspace || admin ? content : <PublicLayout>{content}</PublicLayout>;
+  return content;
 }

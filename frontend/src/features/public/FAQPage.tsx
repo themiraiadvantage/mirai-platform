@@ -29,6 +29,14 @@ const FAQ: Record<string, [string, string][]> = {
   ],
   Payments: [
     [
+      "Does ₦30,000 cover every plot?",
+      "Yes. One payment gives your account 12 months of access to all published plots and their details. Land purchases are paid separately.",
+    ],
+    [
+      "Does paying for access reserve a plot?",
+      "No. Contact MIRAI when you choose land to purchase. The team will agree the purchase and payment schedule with you.",
+    ],
+    [
       "How do I pay?",
       "Through Paystack: card, bank transfer or USSD. Every payment gets a receipt in your Land Library.",
     ],
@@ -40,7 +48,7 @@ const FAQ: Record<string, [string, string][]> = {
   Documents: [
     [
       "When can I see full documents?",
-      "Summaries are public. Full copies unlock once you reserve the plot.",
+      "Your annual pass unlocks published listing documents and brochures for all plots. Documents assigned privately to you appear in your Document Vault.",
     ],
     [
       "What does 'Verified' mean?",
@@ -66,8 +74,8 @@ const FAQ: Record<string, [string, string][]> = {
   ],
   Refunds: [
     [
-      "Is the reservation fee refundable?",
-      "Fully within 14 days if a verified document proves invalid; 50% if you cancel personally within 14 days.",
+      "Who can help with an annual access payment?",
+      "Contact MIRAI with your payment reference for cancellation or payment questions.",
     ],
     ["How long do refunds take?", "Within 21 working days, itemised in writing."],
   ],

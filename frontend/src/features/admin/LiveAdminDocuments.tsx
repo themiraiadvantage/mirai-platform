@@ -24,7 +24,11 @@ type Form = {
   notes: string;
 };
 const visibility = (d: LiveDocument) =>
-  d.kind === "LISTING_DOCUMENT" ? "Listing" : d.recipientId ? "Buyer only" : "Staff only";
+  d.kind === "LISTING_DOCUMENT" || d.kind === "BROCHURE"
+    ? "Listing"
+    : d.recipientId
+      ? "Buyer only"
+      : "Staff only";
 
 export function LiveAdminDocuments() {
   const [q, setQ] = useState(""),

@@ -21,8 +21,19 @@ export function PlotBoundaryMap({
   const update = (beacons: BoundaryPoint[]) =>
     change({ details: { ...plot.details, beacons, ...boundaryCentre(beacons) } });
   return (
-    <div className="admin-boundary-map">
-      <BoundaryCanvas state={plot.state} points={plot.details.beacons || []} onChange={update} />
+    <div>
+      <p className="mb-3 text-sm font-medium text-slate-700">
+        Boundary corners{" "}
+        <span className="text-red-600" aria-hidden="true">
+          *
+        </span>
+        <span className="ml-2 font-normal text-slate-500">
+          At least 3 corners required to publish
+        </span>
+      </p>
+      <div className="admin-boundary-map">
+        <BoundaryCanvas state={plot.state} points={plot.details.beacons || []} onChange={update} />
+      </div>
     </div>
   );
 }

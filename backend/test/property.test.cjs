@@ -91,6 +91,19 @@ test(
             expiresIn: "1h",
           },
         );
+        if (!role)
+          await db.cataloguePayment.create({
+            data: {
+              userId: user.id,
+              reference: "MEMBER-" + randomUUID(),
+              amountKobo: 3000000n,
+              status: "SUCCESS",
+              paidAt: new Date(),
+              startsAt: new Date(Date.now() - 1000),
+              expiresAt: new Date(Date.now() + 365 * 86400000),
+              checkoutExpiresAt: new Date(),
+            },
+          });
         return { ...user, token };
       }
       const owner = await account("owner", "SUPER_ADMIN"),
@@ -128,6 +141,7 @@ test(
         coMonths: 3,
         coDepositPercent: 10,
         details: {
+          droneFootage: [{ title: "Aerial tour", url: "https://youtu.be/abcdefghijk" }],
           plans: ["Outright", "3mo"],
           latitude: 6.5,
           longitude: 3.5,
@@ -161,11 +175,11 @@ test(
           }).expect(400);
           assert.deepEqual(
             initialPublish.body.publicationIssues.map((i) => i.code),
-            ["draft", "photo", "document"],
+            ["draft", "public-file"],
           );
           plot = (await post("/admin/plots", fields).expect(201)).body;
-          await api.get(`/api/v1/plots/${plot.code}`).expect(404);
-          assert.equal((await api.get("/api/v1/plots").expect(200)).body.items.length, 0);
+          await get(`/plots/${plot.code}`, a).expect(404);
+          assert.equal((await get("/plots", a).expect(200)).body.items.length, 0);
           await post("/admin/plots", fields).expect(409);
           await post(`/admin/plots/${plot.id}`, payload(plot, { version: 99 })).expect(409);
           plot = (
@@ -185,15 +199,17 @@ test(
         async () => {
           await post(`/admin/plots/${plot.id}/assets`, { ...pdf, mime: "image/png" }).expect(400);
           await post(`/admin/plots/${plot.id}/assets`, pdf).expect(201);
-          const photoMissing = await post(
-            `/admin/plots/${plot.id}`,
-            payload(plot, { publication: "Published" }),
-          ).expect(400);
-          assert.deepEqual(
-            photoMissing.body.publicationIssues.map((i) => i.code),
-            ["photo"],
-          );
-          assert.equal(photoMissing.body.publicationIssues[0].section, "Files");
+          plot = (
+            await post(
+              `/admin/plots/${plot.id}`,
+              payload(plot, { publication: "Published" }),
+            ).expect(201)
+          ).body;
+          plot = (
+            await post(`/admin/plots/${plot.id}`, payload(plot, { publication: "Draft" })).expect(
+              201,
+            )
+          ).body;
           await post(`/admin/plots/${plot.id}/assets`, {
             name: "site.png",
             mime: "image/png",
@@ -227,15 +243,107 @@ test(
               payload(plot, { publication: "Published" }),
             ).expect(201)
           ).body;
-          const visible = (await api.get(`/api/v1/plots/${plot.code}`).expect(200)).body;
+          const visible = (await get(`/plots/${plot.code}`, a).expect(200)).body;
           assert.equal(visible.assets.length, 2);
           assert.equal(visible.details.notes, undefined);
+          assert.deepEqual(visible.details.droneFootage, fields.details.droneFootage);
+          assert.deepEqual(
+            (await db.propertyPlot.findUniqueOrThrow({ where: { id: plot.id } })).details
+              .droneFootage,
+            fields.details.droneFootage,
+          );
           const photoResponse = await api.get(`/api/v1/plots/assets/${storedPhoto.id}`).expect(302);
           assert.match(photoResponse.headers.location, /^https:\/\/res\.cloudinary\.com\//);
           await api.get(`/api/v1/plots/assets/${docA.id}`).expect(404);
           await get(`/co-ownership/assets/${docA.id}`, a).expect(404);
-          await api.get(`/api/v1/plots/assets/${visible.assets[0].id}`).expect(200);
-          assert.equal((await api.get("/api/v1/co-ownership/offers")).body.items.length, 0);
+          await get(`/plots/documents/${visible.assets[0].id}`, a).expect(200);
+          assert.equal((await get("/co-ownership/offers", a)).body.items.length, 0);
+        },
+      );
+      await t.test(
+        "brochures publish on their own and the last public file stays protected",
+        async () => {
+          let listing = (
+            await post("/admin/plots", {
+              ...fields,
+              code: "BROCHURE-ONLY",
+              coEnabled: false,
+            }).expect(201)
+          ).body;
+          const brochure = (
+            await post(`/admin/plots/${listing.id}/assets`, {
+              ...pdf,
+              name: "land-brochure.pdf",
+              kind: "BROCHURE",
+            }).expect(201)
+          ).body;
+          await api.get(`/api/v1/plots/assets/${brochure.id}`).expect(404);
+          listing = (
+            await post(
+              `/admin/plots/${listing.id}`,
+              payload(listing, { code: listing.code, coEnabled: false, publication: "Published" }),
+            ).expect(201)
+          ).body;
+          const visible = (await get(`/plots/${listing.code}`, a).expect(200)).body;
+          assert.equal(visible.assets.length, 1);
+          assert.equal(visible.assets[0].kind, "BROCHURE");
+          await get(`/plots/documents/${brochure.id}`, a).expect(200);
+          const documents = (
+            await get(`/admin/documents?visibility=Listing&plotId=${listing.id}`).expect(200)
+          ).body;
+          assert.equal(documents.items[0].id, brochure.id);
+          await post(`/admin/plots/assets/${brochure.id}/remove`, {}).expect(409);
+          await post(`/admin/plots/${listing.id}/assets`, pdf).expect(201);
+          await post(`/admin/plots/assets/${brochure.id}/remove`, {}).expect(201);
+        },
+      );
+      await t.test(
+        "site check staff can save scoped findings visible on the published plot",
+        async () => {
+          const inspector = await account("inspector", "SITE_CHECK_CONTRIBUTOR");
+          const list = "/admin/plots/site-checks/list";
+          const save = `/admin/plots/${plot.id}/site-checks`;
+          const assessment = {
+            version: plot.version,
+            siteStatus: "Wet weather visit scheduled",
+            checks: [
+              {
+                key: "access-1",
+                label: "Seasonal vehicle access",
+                result: "further",
+                source: "Site visit",
+                date: "2026-11-01",
+                reviewer: "Field team",
+                notes: "Repeat after rain.",
+              },
+            ],
+          };
+          await get(list, a).expect(403);
+          await get(list, limited).expect(403);
+          await get(`/admin/plots/${plot.code}`, inspector).expect(403);
+          const before = (await get(`${list}?q=${plot.code}`, inspector).expect(200)).body;
+          assert.equal(before.total, 1);
+          assert.equal(before.items[0].id, plot.id);
+          assert.equal(before.items[0].details, undefined);
+          await post(save, assessment, limited).expect(403);
+          await post(save, { ...assessment, verification: "unchecked" }, inspector).expect(400);
+          const saved = (await post(save, assessment, inspector).expect(201)).body;
+          await post(save, assessment, inspector).expect(409);
+          const filtered = (
+            await get(
+              `${list}?status=${encodeURIComponent(assessment.siteStatus)}`,
+              inspector,
+            ).expect(200)
+          ).body;
+          assert.deepEqual(filtered.items[0].checks, assessment.checks);
+          const publicPlot = (await get(`/plots/${plot.code}`, a).expect(200)).body;
+          assert.equal(publicPlot.details.siteStatus, assessment.siteStatus);
+          assert.deepEqual(publicPlot.details.checks, assessment.checks);
+          assert.deepEqual(publicPlot.details.beacons, plot.details.beacons);
+          assert.equal(publicPlot.verification, plot.verification);
+          assert.equal(publicPlot.details.notes, undefined);
+          assert.equal(saved.version, plot.version + 1);
+          plot = (await get(`/admin/plots/${plot.code}`).expect(200)).body;
         },
       );
       await t.test(
@@ -259,10 +367,7 @@ test(
               ).expect(201)
             ).body;
             assert.equal(plot.coEnabled, true);
-            assert.equal(
-              (await api.get("/api/v1/co-ownership/offers").expect(200)).body.items.length,
-              0,
-            );
+            assert.equal((await get("/co-ownership/offers", a).expect(200)).body.items.length, 0);
             await post(
               "/co-ownership/requests",
               {
@@ -282,7 +387,7 @@ test(
               staff,
             ).expect(201)
           ).body;
-          const offers = (await api.get("/api/v1/co-ownership/offers").expect(200)).body;
+          const offers = (await get("/co-ownership/offers", a).expect(200)).body;
           assert.equal(offers.items[0].id, plot.id);
           const request = {
             plotId: plot.id,
@@ -566,6 +671,234 @@ test(
           const waiting = (await get("/co-ownership", unrelated).expect(200)).body.items[0];
           await post(`/co-ownership/requests/${waiting.id}/cancel`, {}, unrelated).expect(201);
           assert.equal((await get("/co-ownership", unrelated)).body.items[0].status, "CANCELLED");
+        },
+      );
+      await t.test(
+        "fencing quotes add a fixed 30% buffer, isolate buyers and enforce approvals",
+        async () => {
+          await api.get("/api/v1/fencing-tagging").expect(401);
+          await get("/admin/fencing-tagging", a).expect(403);
+          await get("/admin/fencing-tagging", limited).expect(403);
+          const servicePlot = await db.propertyPlot.create({
+            data: { ...fields, code: "FENCE-INDIVIDUAL" },
+          });
+          await db.plotReservation.create({
+            data: {
+              userId: a.id,
+              plotId: servicePlot.id,
+              status: "ACTIVE",
+              amountKobo: 0n,
+              accessMonths: 12,
+              termsVersion: "purchase-agreement-v1",
+              acceptedAt: new Date(),
+              snapshot: {},
+              checkoutExpiresAt: new Date(),
+              purchase: { create: { plan: "Outright" } },
+            },
+          });
+          const eligible = (await get("/fencing-tagging/plots", a).expect(200)).body.items;
+          assert.ok(!eligible.some((p) => p.id === plot.id));
+          await post("/fencing-tagging", { plotId: plot.id, service: "BOTH" }, a).expect(403);
+          const outsider = rb.userId === b.id ? c : b;
+          assert.ok(
+            (await get("/fencing-tagging/plots", a).expect(200)).body.items.some(
+              (p) => p.id === servicePlot.id,
+            ),
+          );
+          await post(
+            "/fencing-tagging",
+            { plotId: servicePlot.id, service: "BOTH" },
+            outsider,
+          ).expect(403);
+          let request = (
+            await post(
+              "/fencing-tagging",
+              { plotId: servicePlot.id, service: "BOTH", notes: "Include the entrance tag." },
+              a,
+            ).expect(201)
+          ).body;
+          await post("/fencing-tagging", { plotId: servicePlot.id, service: "BOTH" }, a).expect(
+            409,
+          );
+          assert.equal(request.buyer, undefined);
+          assert.equal((await get("/fencing-tagging", outsider)).body.items.length, 0);
+          await post("/admin/fencing-tagging/" + request.id, {
+            action: "quote",
+            version: request.version,
+            amount: 100000,
+            scope: "Fence perimeter and add identification tag.",
+            total: 1,
+          }).expect(400);
+          request = (
+            await post("/admin/fencing-tagging/" + request.id, {
+              action: "quote",
+              version: request.version,
+              amount: 100000,
+              scope: "Fence perimeter and add identification tag.",
+            }).expect(201)
+          ).body;
+          assert.equal(request.base, 100000);
+          assert.equal(request.buffer, 30000);
+          assert.equal(request.total, 130000);
+          assert.equal(request.buyer.email, a.email);
+          await post("/admin/fencing-tagging/" + request.id, {
+            action: "start",
+            version: request.version,
+          }).expect(400);
+          await post(
+            "/fencing-tagging/" + request.id,
+            { action: "accept", version: request.version },
+            outsider,
+          ).expect(404);
+          const staleVersion = request.version;
+          request = (
+            await post(
+              "/fencing-tagging/" + request.id,
+              { action: "accept", version: request.version },
+              a,
+            ).expect(201)
+          ).body;
+          assert.equal(request.status, "ACCEPTED");
+          assert.ok(request.acceptedAt);
+          await post(
+            "/fencing-tagging/" + request.id,
+            { action: "accept", version: staleVersion },
+            a,
+          ).expect(409);
+          await post("/admin/fencing-tagging/" + request.id, {
+            action: "quote",
+            version: request.version,
+            amount: 200000,
+            scope: "Cannot replace approved quote.",
+          }).expect(400);
+          request = (
+            await post("/admin/fencing-tagging/" + request.id, {
+              action: "start",
+              version: request.version,
+            }).expect(201)
+          ).body;
+          request = (
+            await post("/admin/fencing-tagging/" + request.id, {
+              action: "complete",
+              version: request.version,
+            }).expect(201)
+          ).body;
+          assert.equal(request.status, "COMPLETED");
+          const stored = await db.fencingRequest.findUniqueOrThrow({ where: { id: request.id } });
+          assert.equal(stored.totalKobo, 13000000n);
+          assert.ok(
+            (await get("/notifications", a)).body.items.some(
+              (n) => n.href === "/dashboard/fencing-tagging",
+            ),
+          );
+          assert.ok(
+            (await get("/admin/activity?category=PLOTS")).body.items.some((e) =>
+              e.action.includes("Fencing & tagging"),
+            ),
+          );
+        },
+      );
+      await t.test(
+        "purchased plots support service requests and buyers can cancel before approval",
+        async () => {
+          const p = await db.propertyPlot.create({ data: { ...fields, code: "FENCE-PURCHASE" } });
+          await db.plotReservation.create({
+            data: {
+              userId: a.id,
+              plotId: p.id,
+              status: "ACTIVE",
+              amountKobo: 0n,
+              accessMonths: 12,
+              termsVersion: "purchase-agreement-v1",
+              acceptedAt: new Date(),
+              snapshot: {},
+              checkoutExpiresAt: new Date(),
+              purchase: { create: { plan: "Outright" } },
+            },
+          });
+          const created = (
+            await post("/fencing-tagging", { plotId: p.id, service: "TAGGING" }, a).expect(201)
+          ).body;
+          const cancelled = (
+            await post(
+              "/fencing-tagging/" + created.id,
+              { action: "cancel", version: created.version },
+              a,
+            ).expect(201)
+          ).body;
+          assert.equal(cancelled.status, "CANCELLED");
+          await post("/fencing-tagging", { plotId: p.id, service: "FENCING" }, a).expect(201);
+        },
+      );
+      await t.test(
+        "buyers without purchases can request fencing and complete a standalone quote",
+        async () => {
+          const buyer = await account("standalone-fencing");
+          assert.equal(await db.plotReservation.count({ where: { userId: buyer.id } }), 0);
+          let request = (
+            await post(
+              "/fencing-tagging",
+              {
+                service: "BOTH",
+                siteLocation: "Lekki site",
+                notes: "Please call before visiting.",
+              },
+              buyer,
+            ).expect(201)
+          ).body;
+          assert.equal(request.plot, null);
+          assert.equal(request.plotId, null);
+          assert.equal(request.siteLocation, "Lekki site");
+          assert.equal((await get("/fencing-tagging", buyer)).body.items[0].id, request.id);
+          request = (
+            await post("/admin/fencing-tagging/" + request.id, {
+              action: "quote",
+              version: request.version,
+              amount: 100000,
+              scope: "Fence the boundary and install a site tag.",
+            }).expect(201)
+          ).body;
+          assert.equal(request.total, 130000);
+          assert.equal(request.buffer, 30000);
+          await post(
+            "/fencing-tagging/" + request.id,
+            { action: "accept", version: request.version },
+            a,
+          ).expect(404);
+          request = (
+            await post(
+              "/fencing-tagging/" + request.id,
+              { action: "accept", version: request.version },
+              buyer,
+            ).expect(201)
+          ).body;
+          request = (
+            await post("/admin/fencing-tagging/" + request.id, {
+              action: "start",
+              version: request.version,
+            }).expect(201)
+          ).body;
+          request = (
+            await post("/admin/fencing-tagging/" + request.id, {
+              action: "complete",
+              version: request.version,
+            }).expect(201)
+          ).body;
+          assert.equal(request.status, "COMPLETED");
+          assert.ok(
+            (await get("/notifications", buyer)).body.items.some(
+              (item) => item.href === "/dashboard/fencing-tagging",
+            ),
+          );
+          const withoutLocation = (
+            await post("/fencing-tagging", { service: "TAGGING" }, buyer).expect(201)
+          ).body;
+          assert.equal(withoutLocation.siteLocation, "");
+          await post(
+            "/fencing-tagging/" + withoutLocation.id,
+            { action: "cancel", version: withoutLocation.version },
+            buyer,
+          ).expect(201);
         },
       );
     } finally {

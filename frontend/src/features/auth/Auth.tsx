@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   Check,
   Circle,
-  Send,
 } from "lucide-react";
 import { z } from "zod";
 import { signIn, useSession } from "@/lib/session";
@@ -24,6 +23,8 @@ import { Logo } from "@/components/mirai/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+import { BuyerResetForm, BuyerResetRequest } from "./BuyerPasswordRecovery";
 
 const signupSchema = z.object({
   name: z
@@ -46,7 +47,11 @@ const signupSchema = z.object({
       }
     }),
 });
-export default function Auth({ mode }: { mode: "sign-in" | "sign-up" | "forgot" | "verify" }) {
+export default function Auth({
+  mode,
+}: {
+  mode: "sign-in" | "sign-up" | "forgot" | "verify" | "reset";
+}) {
   const router = useRouter();
   const session = useSession();
   const [name, setName] = useState("");
@@ -65,7 +70,8 @@ export default function Auth({ mode }: { mode: "sign-in" | "sign-up" | "forgot" 
   const [notice, setNotice] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
   const creating = mode === "sign-up";
-  const recovery = mode === "forgot";
+  const resetting = mode === "reset";
+  const recovery = mode === "forgot" || resetting;
   const [destination, setDestination] = useState("/dashboard");
   const [destinationReady, setDestinationReady] = useState(false);
   function currentDestination() {
@@ -308,7 +314,9 @@ export default function Auth({ mode }: { mode: "sign-in" | "sign-up" | "forgot" 
                 : step === "email"
                   ? "Check your inbox."
                   : recovery
-                    ? "Let’s get you back."
+                    ? resetting
+                      ? "Choose a new password."
+                      : "Forgot your password?"
                     : creating
                       ? "Start on solid ground."
                       : "Welcome back."}
@@ -319,7 +327,9 @@ export default function Auth({ mode }: { mode: "sign-in" | "sign-up" | "forgot" 
                 : step === "email"
                   ? "Enter the 6-digit code sent to your email."
                   : recovery
-                    ? "Need to verify your account? We can send a fresh code."
+                    ? resetting
+                      ? "Create a new password for your MIRAI buyer account."
+                      : "Enter your buyer account email and we’ll send a link to reset your password."
                     : creating
                       ? "Create an account to begin your land ownership journey."
                       : "Sign in to your land, your records, and your next step."}
@@ -435,42 +445,10 @@ export default function Auth({ mode }: { mode: "sign-in" | "sign-up" | "forgot" 
                   </Link>
                 </p>
               </div>
+            ) : resetting ? (
+              <BuyerResetForm />
             ) : recovery ? (
-              <div className="mt-8 space-y-5">
-                <p className="rounded-xl border border-border bg-overlay/40 p-4 text-xs leading-6 text-muted-foreground">
-                  Password reset is not available yet. If you have not confirmed your email, request
-                  a new verification code below.
-                </p>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void resend();
-                  }}
-                  className="space-y-4"
-                >
-                  <Label htmlFor="email">Email address</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
-                    className="h-12"
-                  />
-                  <Button type="submit" className="w-full" disabled={busy}>
-                    {busy ? <Loader2 className="animate-spin" /> : <Send />}Send verification code
-                  </Button>
-                </form>
-                <Link
-                  href={authHref("/sign-in", destination)}
-                  className="inline-flex min-h-11 items-center gap-2 text-xs"
-                >
-                  <ArrowLeft size={14} />
-                  Back to sign in
-                </Link>
-              </div>
+              <BuyerResetRequest signInHref={authHref("/sign-in", destination)} />
             ) : (
               <form onSubmit={submit} className="mt-8 space-y-5" aria-busy={busy}>
                 <fieldset disabled={busy} className="space-y-5 disabled:opacity-75">
@@ -681,7 +659,7 @@ export default function Auth({ mode }: { mode: "sign-in" | "sign-up" | "forgot" 
                 </Button>
               </form>
             )}
-            {(step === "email" || recovery) && error && (
+            {step === "email" && error && (
               <p
                 role="alert"
                 className="mt-4 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs leading-6 text-destructive"

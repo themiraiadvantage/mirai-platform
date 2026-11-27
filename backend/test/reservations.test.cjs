@@ -5,7 +5,7 @@ const fs = require("node:fs");
 require("dotenv/config");
 
 test(
-  "Paystack reservation lifecycle in isolated PostgreSQL",
+  "Annual catalogue access and purchase lifecycle in isolated PostgreSQL",
   { skip: process.env.RUN_DATABASE_TESTS !== "1" },
   async (t) => {
     const { Client } = require("pg");
@@ -152,200 +152,177 @@ test(
             accessMonths: 12,
             publication: "Published",
             availability: "Available",
-            details: {},
+            details: { plans: ["Outright", "3mo", "6mo"] },
           },
         });
-      const payload = (p) => ({
-        plotId: p.id,
-        version: p.version,
-        termsVersion: "reservation-test-v1",
-        accepted: true,
-      });
-      function paid(reference, extra = {}) {
-        Object.assign(gateway.get(reference), {
+      const terms = { accepted: true, termsVersion: "annual-catalogue-v1" };
+      const annual = "/catalogue-access";
+      let reference;
+      function paid(ref, extra = {}) {
+        Object.assign(gateway.get(ref), {
           status: "success",
           paid_at: new Date().toISOString(),
           ...extra,
         });
       }
-      let plot, checkout, ref;
+      async function startAccess(buyer) {
+        const result = (await post(annual + "/checkout", terms, buyer).expect(201)).body;
+        return result.authorizationUrl.split("test-").at(-1);
+      }
+
       await t.test(
-        "checkout requires a verified non-staff account, terms and server-priced fees",
+        "catalogue and documents require paid access and per-plot checkout is retired",
         async () => {
-          plot = await makePlot("PAY-001");
-          await api.post("/api/v1/reservations/checkout").send(payload(plot)).expect(401);
-          await post("/reservations/checkout", payload(plot), owner).expect(403);
-          await post("/reservations/checkout", { ...payload(plot), accepted: false }, a).expect(
-            400,
-          );
-          await post("/reservations/checkout", { ...payload(plot), amount: 1 }, a).expect(400);
-          await post("/reservations/checkout", { ...payload(plot), version: 999 }, a).expect(409);
-          checkout = (await post("/reservations/checkout", payload(plot), a).expect(201)).body;
-          ref = checkout.payment.reference;
-          assert.equal(checkout.amount, 30000);
-          assert.equal(gateway.get(ref).amount, 3000000);
-          assert.equal(checkout.status, "PENDING");
-          assert.match(checkout.authorizationUrl, /^https:\/\/checkout.paystack.com\//);
-          assert.equal(
-            (await db.propertyPlot.findUnique({ where: { id: plot.id } })).availability,
-            "Available",
-          );
+          const p = await makePlot("ACCESS-PLOT");
+          const file = await db.plotAsset.create({
+            data: {
+              plotId: p.id,
+              name: "brochure.pdf",
+              kind: "BROCHURE",
+              mime: "application/pdf",
+              data: Buffer.from("%PDF-1.4\nAnnual brochure"),
+            },
+          });
+          await api.get("/api/v1/plots").expect(401);
+          const teaser = (await api.get("/api/v1/plots/featured").expect(200)).body.items[0];
+          assert.equal(teaser.details, undefined);
+          assert.equal(teaser.assets.length, 0);
+          await get("/plots", a).expect(403);
+          await get("/plots/ACCESS-PLOT", a).expect(403);
+          await get("/co-ownership/offers", a).expect(403);
+          await get("/saved-plots", a).expect(403);
+          await api.get("/api/v1/plots/assets/" + file.id).expect(404);
+          await get("/plots/documents/" + file.id, a).expect(403);
+          await post("/reservations/checkout", {}, a).expect(400);
+          const status = (await get(annual, a).expect(200)).body;
+          assert.equal(status.active, false);
+          assert.equal(status.amount, 30000);
+          assert.equal(status.months, 12);
         },
       );
       await t.test(
-        "reuses a checkout and prevents a second buyer or conflicting admin edit",
+        "annual checkout is fixed-price, requires consent and reuses one pending checkout",
         async () => {
-          const retry = (await post("/reservations/checkout", payload(plot), a).expect(201)).body;
-          assert.equal(retry.payment.reference, ref);
-          await post("/reservations/checkout", payload(plot), b).expect(409);
-          await post("/reservations/verify", { reference: ref }, b).expect(404);
-          assert.equal(await db.plotReservation.count({ where: { plotId: plot.id } }), 1);
-          assert.equal(
-            (await post("/reservations/verify", { reference: ref }, a).expect(201)).body.status,
-            "PENDING",
-          );
+          await post(annual + "/checkout", { ...terms, amount: 1 }, a).expect(400);
+          await post(annual + "/checkout", { ...terms, accepted: false }, a).expect(400);
+          await post(annual + "/checkout", terms, owner).expect(403);
+          const [first, retry] = await Promise.all([
+            post(annual + "/checkout", terms, a).expect(201),
+            post(annual + "/checkout", terms, a).expect(201),
+          ]);
+          assert.equal(first.body.authorizationUrl, retry.body.authorizationUrl);
+          reference = first.body.authorizationUrl.split("test-").at(-1);
+          assert.equal(gateway.get(reference).amount, 3000000);
+          assert.equal(await db.plotReservation.count(), 0);
+          assert.equal(await db.propertyPlot.count({ where: { availability: "Reserved" } }), 0);
+          await post(annual + "/verify", { reference }, b).expect(404);
+          const pending = (await post(annual + "/verify", { reference }, a).expect(201)).body;
+          assert.equal(pending.status, "PENDING");
+          assert.equal((await get(annual, a)).body.active, false);
         },
       );
       await t.test(
-        "rejects mismatched amount, currency, test mode, email and reference",
+        "verification rejects changed amount, email, currency and gateway mode",
         async () => {
-          const correct = structuredClone(gateway.get(ref));
+          const correct = structuredClone(gateway.get(reference));
           for (const extra of [
             { amount: 1 },
+            { customer: { email: b.email } },
             { currency: "USD" },
             { domain: "live" },
-            { customer: { email: b.email } },
-            { reference: "MIRAI-" + "0".repeat(32) },
+            { reference: "MIRAI-ACCESS-" + "0".repeat(32) },
           ]) {
-            gateway.set(ref, {
+            gateway.set(reference, {
               ...correct,
               status: "success",
               paid_at: new Date().toISOString(),
               ...extra,
             });
-            await post("/reservations/verify", { reference: ref }, a).expect(400);
+            await post(annual + "/verify", { reference }, a).expect(400);
           }
-          gateway.set(ref, correct);
-          assert.equal(
-            (await db.reservationPayment.findUnique({ where: { reference: ref } })).status,
-            "PENDING",
-          );
+          gateway.set(reference, correct);
+          assert.equal((await get(annual, a)).body.active, false);
         },
       );
       await t.test(
-        "verified success creates one reservation, payment, notification and audit entry",
+        "one payment unlocks every plot for one year without reserving land",
         async () => {
-          paid(ref);
-          const result = (await post("/reservations/verify", { reference: ref }, a).expect(201))
-            .body;
-          assert.equal(result.status, "ACTIVE");
-          assert.equal(result.payment.status, "SUCCESS");
-          assert.ok(result.accessExpiresAt);
-          assert.equal(result.buyer, undefined);
-          assert.equal(
-            (await db.propertyPlot.findUnique({ where: { id: plot.id } })).availability,
-            "Reserved",
-          );
-          await post("/reservations/verify", { reference: ref }, a).expect(201);
+          await makePlot("ACCESS-SECOND");
+          paid(reference);
+          const confirmed = (await post(annual + "/verify", { reference }, a).expect(201)).body;
+          assert.equal(confirmed.status, "SUCCESS");
+          const start = new Date(confirmed.startsAt),
+            end = new Date(confirmed.expiresAt);
+          assert.equal(end.getUTCFullYear(), start.getUTCFullYear() + 1);
+          assert.equal(end.getUTCMonth(), start.getUTCMonth());
+          assert.equal((await get(annual, a)).body.active, true);
+          assert.equal((await get(annual, b)).body.active, false);
+          const plots = (await get("/plots", a).expect(200)).body;
+          assert.equal(plots.items.length, 2);
+          await get("/plots/ACCESS-PLOT", a).expect(200);
+          await get("/plots/ACCESS-SECOND", a).expect(200);
+          const brochure = await db.plotAsset.findFirst({ where: { kind: "BROCHURE" } });
+          await get("/plots/documents/" + brochure.id, a).expect(200);
+          await post(annual + "/verify", { reference }, a).expect(201);
           assert.equal(
             await db.buyerNotification.count({
-              where: { userId: a.id, href: "/dashboard/payments" },
+              where: { userId: a.id, title: "Your annual plot access is active" },
             }),
             1,
           );
+          assert.equal(await db.plotReservation.count(), 0);
+          assert.equal(await db.propertyPlot.count({ where: { availability: "Reserved" } }), 0);
           assert.equal(
-            await db.activityEvent.count({
-              where: { targetId: result.id, action: "Reservation confirmed" },
-            }),
-            1,
+            (await post(annual + "/checkout", terms, a).expect(201)).body.authorizationUrl,
+            null,
           );
-          await post("/reservations/checkout", payload(plot), b).expect(409);
-          const list = (await get("/reservations", a).expect(200)).body;
-          assert.equal(list.items[0].payment.reference, ref);
-          assert.equal(list.stats.active, 1);
-          assert.equal(list.stats.confirmed, 30000);
-          assert.equal((await get("/reservations", b).expect(200)).body.total, 0);
-        },
-      );
-      await t.test(
-        "admin lists enforce permissions and show the matching buyer/payment",
-        async () => {
-          await get("/admin/payments", a).expect(403);
-          await get("/admin/payments", limited).expect(403);
-          const list = (await get("/admin/payments", staff).expect(200)).body;
-          assert.equal(list.items[0].buyer.email, a.email);
-          assert.equal(list.stats.confirmed, 30000);
+          assert.equal((await get(annual + "/payments", b)).body.total, 0);
+          assert.equal((await get(annual + "/payments", a)).body.paid, 30000);
+          await get("/admin/catalogue-access/payments", limited).expect(403);
           assert.equal(
-            (await get("/admin/reservations?status=ACTIVE", owner).expect(200)).body.total,
-            1,
+            (await get("/admin/catalogue-access/payments", owner)).body.items[0].buyer.id,
+            a.id,
           );
-          await post("/admin/payments/verify", { reference: ref }, limited).expect(403);
-        },
-      );
-      await t.test(
-        "failed payments do not reserve a plot and can be retried with a new reference",
-        async () => {
-          const p = await makePlot("PAY-FAILED");
-          const first = (await post("/reservations/checkout", payload(p), a).expect(201)).body;
-          gateway.get(first.payment.reference).status = "failed";
-          const failed = (
-            await post("/reservations/verify", { reference: first.payment.reference }, a).expect(
-              201,
-            )
+          const reservationsStaff = await account("reservations-reader", "ADMIN", ["reservations"]);
+          const accessList = (
+            await get("/admin/catalogue-access/payments", reservationsStaff).expect(200)
           ).body;
-          assert.equal(failed.status, "FAILED");
-          assert.equal(failed.payment.status, "FAILED");
-          assert.equal(
-            (await db.propertyPlot.findUnique({ where: { id: p.id } })).availability,
-            "Available",
+          assert.equal(accessList.active, 1);
+          assert.equal(accessList.paid, 30000);
+          await post("/admin/catalogue-access/verify", { reference }, reservationsStaff).expect(
+            403,
           );
-          const retry = (await post("/reservations/checkout", payload(p), a).expect(201)).body;
-          assert.notEqual(retry.payment.reference, first.payment.reference);
         },
       );
       await t.test(
-        "late successful payments require review without taking another buyer's reservation",
+        "expired access is denied and the buyer can renew at the same annual price",
         async () => {
-          const p = await makePlot("PAY-LATE");
-          const first = (await post("/reservations/checkout", payload(p), a).expect(201)).body;
-          await db.plotReservation.update({
-            where: { id: first.id },
-            data: { checkoutExpiresAt: new Date(Date.now() - 1000) },
+          await db.cataloguePayment.update({
+            where: { reference },
+            data: { expiresAt: new Date(Date.now() - 1000) },
           });
-          const second = (await post("/reservations/checkout", payload(p), b).expect(201)).body;
-          paid(first.payment.reference);
-          const late = (
-            await post("/reservations/verify", { reference: first.payment.reference }, a).expect(
-              201,
-            )
-          ).body;
-          assert.equal(late.status, "REVIEW_REQUIRED");
-          assert.equal(late.payment.status, "SUCCESS");
-          assert.equal(late.accessExpiresAt, null);
-          assert.equal(
-            (await db.plotReservation.findUnique({ where: { id: second.id } })).status,
-            "PENDING",
-          );
-          paid(second.payment.reference);
-          assert.equal(
-            (
-              await post("/reservations/verify", { reference: second.payment.reference }, b).expect(
-                201,
-              )
-            ).body.status,
-            "ACTIVE",
-          );
+          await get("/plots", a).expect(403);
+          await get("/plots/ACCESS-PLOT", a).expect(403);
+          const next = await startAccess(a);
+          assert.notEqual(next, reference);
+          paid(next);
+          await post(annual + "/verify", { reference: next }, a).expect(201);
+          await get("/plots/ACCESS-PLOT", a).expect(200);
+          assert.equal((await get(annual + "/payments", a)).body.paid, 60000);
         },
       );
       await t.test(
-        "signed webhooks verify server-side and handle retries exactly once",
+        "signed webhook verifies access once and an expired checkout can recover a late payment",
         async () => {
-          const p = await makePlot("PAY-WEBHOOK");
-          const row = (await post("/reservations/checkout", payload(p), c).expect(201)).body;
-          paid(row.payment.reference);
+          const ref = await startAccess(b);
+          await db.cataloguePayment.update({
+            where: { reference: ref },
+            data: { checkoutExpiresAt: new Date(0), status: "EXPIRED" },
+          });
+          paid(ref);
           const body = JSON.stringify({
             event: "charge.success",
-            data: { reference: row.payment.reference, amount: 1 },
+            data: { reference: ref, amount: 1 },
           });
           const signature = require("node:crypto")
             .createHmac("sha512", "sk_test_integration")
@@ -364,26 +341,55 @@ test(
               .set("x-paystack-signature", signature)
               .send(body)
               .expect(200);
+          assert.equal((await get(annual, b)).body.active, true);
           assert.equal(
-            (await db.plotReservation.findUnique({ where: { id: row.id } })).status,
-            "ACTIVE",
+            await db.buyerNotification.count({
+              where: { userId: b.id, title: "Your annual plot access is active" },
+            }),
+            1,
           );
-          assert.equal(await db.buyerNotification.count({ where: { userId: c.id } }), 1);
+          assert.equal(await db.plotReservation.count(), 0);
         },
       );
       await t.test(
-        "concurrent buyers cannot both obtain a checkout for the same plot",
+        "staff explicitly start a purchase and issue instalments independently of annual access",
         async () => {
-          const p = await makePlot("PAY-RACE");
-          const results = await Promise.all([
-            post("/reservations/checkout", payload(p), a),
-            post("/reservations/checkout", payload(p), b),
-          ]);
-          assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+          const p = await db.propertyPlot.findUnique({ where: { code: "ACCESS-PLOT" } });
+          await post("/admin/purchases", { email: a.email, plotCode: p.code }, limited).expect(403);
+          await post("/admin/purchases", { email: c.email, plotCode: p.code }).expect(400);
+          const started = (
+            await post("/admin/purchases", { email: a.email, plotCode: p.code }).expect(201)
+          ).body;
+          await post("/admin/purchases", { email: b.email, plotCode: p.code }).expect(409);
+          const schedule = (
+            await post("/admin/reservations/" + started.id + "/purchase", {
+              plan: "Outright",
+              firstDue: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+            }).expect(201)
+          ).body;
+          assert.equal(schedule.total, 6400000);
+          assert.equal(schedule.instalments.length, 1);
+          assert.equal(await db.reservationPayment.count(), 0);
           assert.equal(
-            await db.plotReservation.count({ where: { plotId: p.id, status: "PENDING" } }),
-            1,
+            (await db.propertyPlot.findUnique({ where: { id: p.id } })).availability,
+            "Reserved",
           );
+          await get("/purchases/ACCESS-PLOT", a).expect(200);
+          await get("/purchases/ACCESS-PLOT", b).expect(404);
+          const checkout = (
+            await post(
+              "/buyer-payments/checkout",
+              { instalmentId: schedule.instalments[0].id },
+              a,
+            ).expect(201)
+          ).body;
+          const ref = checkout.authorizationUrl.split("test-").at(-1);
+          paid(ref);
+          assert.equal(
+            (await post("/buyer-payments/verify", { reference: ref }, a).expect(201)).body.status,
+            "SUCCESS",
+          );
+          assert.equal((await get("/purchases/ACCESS-PLOT", a)).body.stage, "Documentation");
         },
       );
     } finally {

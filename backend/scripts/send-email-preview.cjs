@@ -1,7 +1,6 @@
 require("dotenv/config");
 const nodemailer = require("nodemailer");
 const { page } = require("../dist/mail/templates");
-const { withBrandLogo } = require("../dist/mail/brand");
 const { config } = require("../dist/config");
 
 const recipient = process.argv[2];
@@ -11,7 +10,7 @@ if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
 }
 
 const message = {
-  subject: "MIRAI | White logo email preview",
+  subject: "MIRAI | Email preview without attachments",
   text: "Hello Seun,\n\nHere is the updated MIRAI email design, with the white and gold logo on our navy header.\n\nThis is a design preview only. The sample verification code 123456 cannot verify an account and requires no action.\n\nThe MIRAI Team",
   html: page(
     "Your next step is here.",
@@ -41,7 +40,7 @@ transport
   .sendMail({
     from: config.MAIL_FROM || `MIRAI <${config.SMTP_USER}>`,
     to: recipient,
-    ...withBrandLogo(message),
+    ...message,
   })
   .then((result) => {
     if (

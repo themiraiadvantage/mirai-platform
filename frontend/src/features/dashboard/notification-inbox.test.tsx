@@ -16,10 +16,6 @@ vi.mock("@/lib/announcement-api", async (original) => ({
   ...(await original<typeof import("@/lib/announcement-api")>()),
   authenticatedRequest: mocks.api,
 }));
-vi.mock("@/lib/demo-store", () => ({
-  useDemo: () => ({ owned: [], read: [] }),
-  mutateDemo: vi.fn(),
-}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const notice = {
   id: "notification-1",

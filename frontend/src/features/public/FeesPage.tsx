@@ -2,16 +2,17 @@
 import Link from "next/link";
 import { PublicLayout } from "@/components/mirai/SiteChrome";
 import { Button } from "@/components/ui/button";
-import { RESERVATION_FEE, naira } from "@/lib/data";
+import { ANNUAL_ACCESS_FEE, naira } from "@/lib/data";
 
 const SECTIONS = [
   {
     id: "reservation",
-    t: "Reservation & access fee",
+    t: "Annual catalogue access",
     body: [
-      `A one-off ${naira(RESERVATION_FEE)} holds the plot in your name while checks complete.`,
-      "It includes 12 months of live location view and document access.",
-      "If you haven't started payment after 12 months, it renews at the same fee. We remind you 30 days before.",
+      `Pay ${naira(ANNUAL_ACCESS_FEE)} once for 12 months of access to all published plots and their listing details.`,
+      "Your pass includes published brochures, listing documents, maps and site findings.",
+      "Access ends after one year. You can renew by making another annual payment.",
+      "Land prices and purchase fees are paid separately. Paying for access does not place a hold on a plot.",
     ],
   },
   {
@@ -46,8 +47,7 @@ const SECTIONS = [
     id: "refunds",
     t: "Refunds & cancellation",
     body: [
-      "Reservation fee: full refund within 14 days if any document we marked Verified turns out invalid.",
-      "Personal cancellation within 14 days: 50% of the reservation fee refunded. After 14 days it covers access already used.",
+      "For annual access cancellations or payment issues, contact MIRAI with your payment reference.",
       "Instalments: refunded minus documented legal and survey costs, itemised in writing, within 21 working days.",
     ],
   },
@@ -64,8 +64,8 @@ const SECTIONS = [
     t: "Privacy & your data",
     body: [
       "Account registration and email verification use the connected authentication service. See the Privacy Policy for details.",
-      "Property preview records and workspace preferences are stored in this browser. Account details and authentication records are held separately on the server.",
-      "Clearing browser storage removes local records, but does not delete your account. Contact futurewithmirai@gmail.com for privacy or account-deletion requests.",
+      "Your account stores saved plots, reservations, purchase records, and notification preferences.",
+      "Contact futurewithmirai@gmail.com for privacy or account-deletion requests.",
     ],
   },
 ];
@@ -88,9 +88,7 @@ export default function Page() {
         </nav>
         <div>
           <h1 className="text-5xl">Fees & policies</h1>
-          <p className="mt-4 text-xs text-gold">
-            Sample commercial terms for demonstration. No real transaction is available.
-          </p>
+          <p className="mt-4 text-xs text-gold">Online checkout uses Paystack in test mode.</p>
           <p className="mt-3 max-w-xl text-muted-foreground">
             Everything you could pay, and every way you can get money back, in plain words, before
             any payment.

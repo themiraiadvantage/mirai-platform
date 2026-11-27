@@ -1,13 +1,11 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
 } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PrismaService } from "../database/prisma.service";
 import { Prisma } from "../generated/prisma/client";
@@ -16,20 +14,15 @@ import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { parse } from "../property/property.validation";
 import { PaystackService, PaystackTransaction } from "./paystack.service";
 import { config } from "../config";
+import { BuyerPaymentService, buyerReferencePattern } from "./buyer-payment.service";
+import { CatalogueAccessService, catalogueReference } from "./catalogue-access.service";
 
 const TERMS = "reservation-test-v1";
-const checkoutInput = z
-  .object({
-    plotId: z.string().uuid(),
-    version: z.number().int(),
-    termsVersion: z.literal(TERMS),
-    accepted: z.literal(true),
-  })
-  .strict();
 const referenceInput = z.string().regex(/^MIRAI-[a-f0-9]{32}$/);
 type Tx = Prisma.TransactionClient;
 const include = {
   payment: true,
+  purchase: { select: { id: true } },
   user: { select: { id: true, name: true, email: true } },
   plot: { select: { id: true, code: true, title: true, state: true, location: true, size: true } },
 } as const;
@@ -41,6 +34,8 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly db: PrismaService,
     private readonly paystack: PaystackService,
+    private readonly buyerPayments: BuyerPaymentService,
+    private readonly catalogueAccess: CatalogueAccessService,
   ) {}
   onModuleInit() {
     if (config.NODE_ENV !== "test") {
@@ -61,12 +56,6 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
       },
       { timeout: 30000 },
     );
-  }
-  private async buyer(tx: Tx, id: string) {
-    const user = await tx.user.findUniqueOrThrow({ where: { id } });
-    if (user.staffRole || !user.emailVerifiedAt)
-      throw new ForbiddenException("Use a verified customer account to reserve a plot.");
-    return user;
   }
   private async audit(
     tx: Tx,
@@ -91,7 +80,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
         ...(plotId ? { plotId } : {}),
         OR: [
           { status: "PENDING", checkoutExpiresAt: { lte: now } },
-          { status: "ACTIVE", accessExpiresAt: { lte: now } },
+          { status: "ACTIVE", accessExpiresAt: { lte: now }, purchase: { is: null } },
         ],
       },
       take: 100,
@@ -120,86 +109,9 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
     }
   }
   async initialize(userId: string, input: unknown) {
-    this.paystack.assertConfigured();
-    const data = parse(checkoutInput, input);
-    const record = await this.write(async (tx) => {
-      const user = await this.buyer(tx, userId);
-      await this.expireIn(tx, data.plotId);
-      const existing = await tx.plotReservation.findFirst({
-        where: { plotId: data.plotId, status: { in: ["PENDING", "ACTIVE"] } },
-        include,
-      });
-      if (existing) {
-        if (existing.userId === userId) return existing;
-        throw new ConflictException(
-          "Another buyer is reserving this plot. Please choose another plot or try again later.",
-        );
-      }
-      const plot = await tx.propertyPlot.findUnique({ where: { id: data.plotId } });
-      if (!plot || plot.publication !== "Published" || plot.availability !== "Available")
-        throw new ConflictException("This plot is no longer available for reservation.");
-      if (plot.version !== data.version)
-        throw new ConflictException(
-          "The listing changed. Refresh the plot and review its fees before paying.",
-        );
-      const amount = plot.reservationFee.mul(100);
-      if (!amount.isInteger() || amount.lte(0) || amount.gt(Number.MAX_SAFE_INTEGER))
-        throw new BadRequestException("This plot needs a valid reservation fee before checkout.");
-      const row = await tx.plotReservation.create({
-        data: {
-          userId,
-          plotId: plot.id,
-          amountKobo: BigInt(amount.toString()),
-          accessMonths: plot.accessMonths,
-          termsVersion: TERMS,
-          acceptedAt: new Date(),
-          checkoutExpiresAt: new Date(Date.now() + 20 * 60000),
-          snapshot: {
-            code: plot.code,
-            title: plot.title,
-            price: plot.price.toString(),
-            legalFee: plot.legalFee.toString(),
-            surveyFee: plot.surveyFee.toString(),
-            documentationFee: plot.documentationFee.toString(),
-            reservationFee: plot.reservationFee.toString(),
-            accessMonths: plot.accessMonths,
-            termsVersion: TERMS,
-            mode: "test",
-          },
-          payment: {
-            create: {
-              reference: `MIRAI-${randomUUID().replaceAll("-", "")}`,
-              amountKobo: BigInt(amount.toString()),
-            },
-          },
-        },
-        include,
-      });
-      await this.audit(
-        tx,
-        user.id,
-        row.id,
-        plot.code,
-        "Reservation checkout started",
-        "Reservation checkout; no land ownership transferred.",
-      );
-      return row;
-    });
-    if (record.status === "ACTIVE")
-      return { ...this.present(record, false), authorizationUrl: null };
-    let authorizationUrl = record.payment!.authorizationUrl;
-    if (!authorizationUrl) {
-      authorizationUrl = await this.paystack.initialize(
-        record.user.email,
-        Number(record.amountKobo),
-        record.payment!.reference,
-      );
-      await this.db.reservationPayment.update({
-        where: { id: record.payment!.id },
-        data: { authorizationUrl },
-      });
-    }
-    return { ...this.present(record, false), authorizationUrl };
+    throw new BadRequestException(
+      "Per-plot reservation checkout has been replaced by annual catalogue access. Pay once for a year of access to all plots.",
+    );
   }
   async verify(userId: string, input: unknown, admin = false) {
     const reference = parse(referenceInput, input);
@@ -320,11 +232,30 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
     this.paystack.authenticateWebhook(raw, signature);
     const event = parse(
       z
-        .object({ event: z.string(), data: z.object({ reference: referenceInput }).passthrough() })
+        .object({
+          event: z.string(),
+          data: z
+            .object({
+              reference: z.union([
+                referenceInput,
+                z.string().regex(buyerReferencePattern),
+                z.string().regex(catalogueReference),
+              ]),
+            })
+            .passthrough(),
+        })
         .passthrough(),
       body,
     );
     if (event.event !== "charge.success") return { received: true };
+    if (catalogueReference.test(event.data.reference)) {
+      await this.catalogueAccess.verify(null, event.data.reference);
+      return { received: true };
+    }
+    if (buyerReferencePattern.test(event.data.reference)) {
+      await this.buyerPayments.verify(null, event.data.reference);
+      return { received: true };
+    }
     const payment = await this.db.reservationPayment.findUnique({
       where: { reference: event.data.reference },
     });
@@ -353,6 +284,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
       reviewReason: row.reviewReason,
       createdAt: row.createdAt,
       plot: row.plot,
+      purchaseId: row.purchase?.id ?? null,
       ...(admin ? { buyer: row.user } : {}),
       payment: row.payment
         ? {
@@ -368,7 +300,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
   }
   async list(
     userId: string,
-    query: { cursor?: string; q?: string; status?: string },
+    query: { cursor?: string; q?: string; status?: string; limit?: number },
     section?: "payments" | "reservations",
   ) {
     await this.expire();
@@ -395,17 +327,18 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
           }
         : {}),
     };
+    const limit = query.limit ?? 30;
     const [rows, total, active, paid] = await Promise.all([
       this.db.plotReservation.findMany({
         where,
         include,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 31,
+        take: limit + 1,
         ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       }),
       this.db.plotReservation.count({ where }),
       this.db.plotReservation.count({
-        where: { ...(!section ? { userId } : {}), status: "ACTIVE" },
+        where: { ...(!section ? { userId, purchase: { is: null } } : {}), status: "ACTIVE" },
       }),
       this.db.reservationPayment.aggregate({
         where: { status: "SUCCESS", ...(!section ? { reservation: { userId } } : {}) },
@@ -413,8 +346,8 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
       }),
     ]);
     return {
-      items: rows.slice(0, 30).map((r) => this.present(r, !!section)),
-      nextCursor: rows.length > 30 ? rows[29].id : null,
+      items: rows.slice(0, limit).map((r) => this.present(r, !!section)),
+      nextCursor: rows.length > limit ? rows[limit - 1].id : null,
       total,
       stats: { active, confirmed: Number(paid._sum.amountKobo || 0n) / 100, mode: "test" },
       termsVersion: TERMS,

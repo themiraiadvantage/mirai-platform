@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ReservationCheckout } from "@/features/plots/ReservationCheckout";
 import { PaymentReturn } from "@/features/dashboard/PaymentReturn";
 import { ReservationRecords } from "@/features/dashboard/ReservationRecords";
 import { LiveAdminReservations } from "@/features/admin/LiveAdminReservations";
@@ -10,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   refresh: vi.fn(),
   resourceRefresh: vi.fn(),
+  resourcePath: vi.fn(),
   download: vi.fn(),
   session: null as { id: string; staffRole?: string } | null,
   page: null as ReservationPage | null,
@@ -18,8 +18,11 @@ vi.mock("@/lib/session", () => ({ useSession: () => mocks.session }));
 vi.mock("@/lib/property-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/property-api")>()),
   post: (...args: unknown[]) => mocks.post(...args),
-  usePropertyResource: () => ({
-    data: mocks.page,
+  usePropertyResource: (path: string) => ({
+    data:
+      path === "/admin/buyer-payments" || path.startsWith("/admin/catalogue-access")
+        ? { items: [], nextCursor: null }
+        : (mocks.resourcePath(path) ?? mocks.page),
     loading: false,
     error: "",
     refresh: mocks.resourceRefresh,
@@ -28,8 +31,8 @@ vi.mock("@/lib/property-api", async (importOriginal) => ({
 vi.mock("@/components/mirai/BuyerNotifications", () => ({
   useBuyerNotifications: () => ({ refresh: mocks.refresh }),
 }));
-vi.mock("@/lib/demo-store", () => ({
-  downloadText: (...args: unknown[]) => mocks.download(...args),
+vi.mock("@/lib/reservation-receipt", () => ({
+  downloadReservationReceipt: (...args: unknown[]) => mocks.download(...args),
 }));
 const plot: LivePlot = {
   id: "plot-id",
@@ -87,6 +90,7 @@ const row: Reservation = {
 beforeEach(() => {
   mocks.session = { id: "buyer" };
   mocks.page = null;
+  mocks.resourcePath.mockReset();
   mocks.post.mockReset();
   mocks.refresh.mockReset().mockResolvedValue(undefined);
   mocks.download.mockReset();
@@ -96,6 +100,38 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 describe("Paystack reservation screens", () => {
+  it.each([
+    ["buyer", ReservationRecords, "/reservations"],
+    ["admin", LiveAdminReservations, "/admin/payments"],
+  ] as const)("pages %s payments in groups of ten", (_name, Screen, endpoint) => {
+    const first = Array.from({ length: 10 }, (_, i) => ({ ...row, id: `payment-${i}` }));
+    mocks.resourcePath.mockImplementation((path: string) => {
+      const next = path.includes("cursor=page-2");
+      return {
+        items: next ? [{ ...row, id: "payment-10" }] : first,
+        total: 11,
+        nextCursor: next ? null : "page-2",
+        stats: { active: 1, confirmed: 330000, mode: "test" },
+      };
+    });
+    render(<Screen payments />);
+    if (_name === "admin")
+      fireEvent.click(screen.getByText("Earlier reservation payments", { selector: "summary" }));
+    const records =
+      _name === "admin"
+        ? within(screen.getByRole("table", { name: "Earlier reservation payments" }))
+        : screen;
+    expect(records.getAllByRole("row")).toHaveLength(11);
+    expect(mocks.resourcePath).toHaveBeenLastCalledWith(`${endpoint}?limit=10`);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(mocks.resourcePath).toHaveBeenLastCalledWith(`${endpoint}?limit=10&cursor=page-2`);
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(records.getAllByRole("row")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(records.getAllByRole("row")).toHaveLength(11);
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  });
   it("keeps admin payment rows compact and hides references and test labels", () => {
     mocks.page = {
       items: [{ ...row, buyer: { id: "buyer", name: "Paul Buyer", email: "paul@example.com" } }],
@@ -105,9 +141,15 @@ describe("Paystack reservation screens", () => {
       termsVersion: "reservation-test-v1",
     };
     render(<LiveAdminReservations payments />);
+    fireEvent.click(screen.getByText("Earlier reservation payments", { selector: "summary" }));
     expect(screen.queryByText(row.payment!.reference)).not.toBeInTheDocument();
     expect(screen.queryByText(/test mode|test money|test payment/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Date" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("table", { name: "Earlier reservation payments" })).getByRole(
+        "columnheader",
+        { name: "Date" },
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Access until")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     const details = within(screen.getByRole("dialog"));
@@ -130,6 +172,7 @@ describe("Paystack reservation screens", () => {
     };
     mocks.post.mockResolvedValue(row);
     render(<LiveAdminReservations payments />);
+    fireEvent.click(screen.getByText("Earlier reservation payments", { selector: "summary" }));
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Check payment" }),
@@ -140,44 +183,6 @@ describe("Paystack reservation screens", () => {
       }),
     );
     expect(await within(screen.getByRole("dialog")).findByText("Confirmed")).toBeInTheDocument();
-  });
-  it("preserves the selected plot when a visitor signs in", () => {
-    mocks.session = null;
-    render(<ReservationCheckout plot={plot} />);
-    expect(screen.getByRole("link", { name: /Sign in to reserve/ })).toHaveAttribute(
-      "href",
-      "/sign-in?redirect=%2Fdashboard%2Fexplore%2FTEST-001",
-    );
-  });
-  it("requires acceptance and sends the plot version without a client-priced amount", async () => {
-    mocks.post.mockRejectedValue(new Error("Paystack is temporarily unavailable."));
-    render(<ReservationCheckout plot={plot} />);
-    fireEvent.click(screen.getByRole("button", { name: /Reserve this plot/ }));
-    const pay = screen.getByRole("button", { name: /Continue to Paystack/ });
-    expect(pay).toBeDisabled();
-    expect(screen.getByText(/It is not deducted from the land price/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(pay);
-    await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith("/reservations/checkout", {
-        plotId: "plot-id",
-        version: 4,
-        termsVersion: "reservation-test-v1",
-        accepted: true,
-      }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Paystack is temporarily unavailable.",
-    );
-    expect(pay).not.toBeDisabled();
-  });
-  it("does not offer checkout for an unavailable plot or staff account", () => {
-    const view = render(<ReservationCheckout plot={{ ...plot, availability: "Reserved" }} />);
-    expect(screen.queryByRole("button", { name: /Reserve this plot/ })).not.toBeInTheDocument();
-    view.unmount();
-    mocks.session = { id: "admin", staffRole: "Admin" };
-    render(<ReservationCheckout plot={plot} />);
-    expect(screen.getByText(/Use a customer account/)).toBeInTheDocument();
   });
   it("verifies the callback reference before showing confirmation", async () => {
     window.history.replaceState(
@@ -216,7 +221,7 @@ describe("Paystack reservation screens", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open Land Library" })).not.toBeInTheDocument();
   });
-  it("shows a confirmed receipt separately from ownership", () => {
+  it("downloads a receipt for the confirmed reservation", async () => {
     mocks.page = {
       items: [row],
       total: 1,
@@ -227,14 +232,13 @@ describe("Paystack reservation screens", () => {
     render(<ReservationRecords payments />);
     expect(screen.getByText("Confirmed")).toBeInTheDocument();
     expect(screen.queryByText(row.payment!.reference)).not.toBeInTheDocument();
-    expect(screen.getByText("Payment received")).toBeInTheDocument();
-    expect(screen.getByText("Access valid until")).toBeInTheDocument();
-    expect(screen.getAllByText("11:00 AM WAT")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: /Download receipt/ }));
-    expect(mocks.download).toHaveBeenCalledWith(
-      row.payment!.reference + ".txt",
-      expect.stringContaining("not proof of land ownership"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const details = within(screen.getByRole("dialog"));
+    expect(details.getByText("Payment received")).toBeInTheDocument();
+    expect(details.getByText("Access valid until")).toBeInTheDocument();
+    expect(details.getAllByText("11:00 AM WAT")).toHaveLength(2);
+    fireEvent.click(details.getByRole("button", { name: /Download receipt/ }));
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(row, undefined));
     expect(screen.queryByRole("button", { name: /Check payment status/ })).not.toBeInTheDocument();
   });
   it("formats morning and afternoon times in Lagos with AM and PM", () => {

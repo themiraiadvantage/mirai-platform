@@ -106,6 +106,30 @@ export class PropertyService {
         : {}),
     };
   }
+  async featured() {
+    const items = await this.db.propertyPlot.findMany({
+      where: { publication: "Published", availability: "Available" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 3,
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        location: true,
+        state: true,
+        size: true,
+        price: true,
+        availability: true,
+        assets: {
+          where: { kind: "PHOTO" },
+          take: 1,
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: assetSelect,
+        },
+      },
+    });
+    return { items };
+  }
   private visiblePlot<T extends { details: Prisma.JsonValue; assets: { kind: string }[] }>(
     p: T,
     admin: boolean,
@@ -122,6 +146,78 @@ export class PropertyService {
     });
     if (!p) throw new NotFoundException("Plot not found.");
     return this.visiblePlot(p, admin);
+  }
+  async siteChecks(query: Page) {
+    const where: Prisma.PropertyPlotWhereInput = {
+      ...(query.q
+        ? {
+            OR: ["code", "title", "location", "state"].map((field) => ({
+              [field]: { contains: query.q, mode: "insensitive" },
+            })),
+          }
+        : {}),
+      ...(query.status ? { details: { path: ["siteStatus"], equals: query.status } } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.propertyPlot.findMany({
+        where,
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          location: true,
+          state: true,
+          publication: true,
+          version: true,
+          details: true,
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 31,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      }),
+      this.db.propertyPlot.count({ where }),
+    ]);
+    return {
+      items: rows.slice(0, 30).map(({ details, ...plot }) => {
+        const assessment = details as Partial<ReturnType<typeof v.siteAssessmentInput.parse>>;
+        return {
+          ...plot,
+          siteStatus: assessment.siteStatus || "Not yet checked",
+          checks: assessment.checks ?? [],
+        };
+      }),
+      total,
+      nextCursor: rows.length > 30 ? rows[29].id : null,
+    };
+  }
+  async saveSiteChecks(actorId: string, id: string, input: unknown) {
+    const { version, siteStatus, checks } = v.parse(v.siteAssessmentInput, input);
+    return this.write(actorId, "site-checks", async (tx) => {
+      const plot = await tx.propertyPlot.findUnique({ where: { id } });
+      if (!plot) throw new NotFoundException("Plot not found.");
+      if (plot.version !== version)
+        throw new ConflictException(
+          "This listing changed. Close and reopen the assessment before saving.",
+        );
+      const saved = await tx.propertyPlot.update({
+        where: { id },
+        data: {
+          details: { ...(plot.details as Prisma.JsonObject), siteStatus, checks },
+          version: { increment: 1 },
+        },
+        select: { version: true },
+      });
+      await this.event(
+        tx,
+        actorId,
+        "PLOTS",
+        "Site assessment updated",
+        id,
+        plot.code,
+        `${siteStatus} · ${checks.length} checks`,
+      );
+      return saved;
+    });
   }
   async savePlot(actorId: string, input: unknown, id?: string) {
     const data = v.parse(v.plotInput, input);
@@ -169,13 +265,15 @@ export class PropertyService {
         const [photos, documents] = id
           ? await Promise.all([
               tx.plotAsset.count({ where: { plotId: id, kind: "PHOTO" } }),
-              tx.plotAsset.count({ where: { plotId: id, kind: "LISTING_DOCUMENT" } }),
+              tx.plotAsset.count({
+                where: { plotId: id, kind: { in: ["LISTING_DOCUMENT", "BROCHURE"] } },
+              }),
             ])
           : [0, 0];
         const publicationIssues = publicationChecklist(data, { saved: !!id, photos, documents });
         if (publicationIssues.length)
           throw new BadRequestException({
-            message: "Complete these items before publishing, then save again.",
+            message: "Your listing is almost ready. Review the remaining items to publish.",
             publicationIssues,
           });
       }
@@ -269,12 +367,15 @@ export class PropertyService {
     });
     if (!asset) throw new NotFoundException();
     if (
-      access === "public" &&
-      (asset.plot.publication !== "Published" || asset.kind === "PRIVATE_DOCUMENT")
+      (access === "public" || access === "catalogue") &&
+      (asset.plot.publication !== "Published" ||
+        asset.kind === "PRIVATE_DOCUMENT" ||
+        (access === "public" && asset.kind !== "PHOTO"))
     )
       throw new NotFoundException();
     if (
       access !== "public" &&
+      access !== "catalogue" &&
       access !== "admin" &&
       asset.recipientId !== access &&
       !(await this.db.coAllocation.findFirst({ where: { documentId: id, userId: access } }))
@@ -291,15 +392,23 @@ export class PropertyService {
     return this.write(actorId, section, async (tx) => {
       const asset = await tx.plotAsset.findUnique({ where: { id }, include: { plot: true } });
       if (!asset) throw new NotFoundException("File not found.");
-      if (await tx.coAllocation.findFirst({ where: { documentId: id } }))
+      if (
+        (await tx.coAllocation.findFirst({ where: { documentId: id } })) ||
+        (await tx.plotPurchase.findFirst({ where: { documentId: id } }))
+      )
         throw new ConflictException("An allocated document must remain in the ownership record.");
       if (
         asset.plot.publication === "Published" &&
         asset.kind !== "PRIVATE_DOCUMENT" &&
-        (await tx.plotAsset.count({ where: { plotId: asset.plotId, kind: asset.kind } })) <= 1
+        (await tx.plotAsset.count({
+          where: {
+            plotId: asset.plotId,
+            kind: { in: ["PHOTO", "LISTING_DOCUMENT", "BROCHURE"] },
+          },
+        })) <= 1
       )
         throw new ConflictException(
-          "A published plot needs at least one photo and listing document. Add the replacement first.",
+          "Keep one public file on this listing. Add a photo, brochure or listing document before removing this file.",
         );
       await tx.plotAsset.delete({ where: { id } });
       if (asset.cloudinaryPublicId)
@@ -724,6 +833,10 @@ export class PropertyService {
   }
   async contribute(actorId: string, input: unknown) {
     const data = v.parse(v.contributionInput, input);
+    if (data.reference.startsWith("MIRAI-BUY-"))
+      throw new BadRequestException(
+        "Paystack contributions are recorded through payment verification.",
+      );
     return this.write(actorId, "co-ownership", async (tx) => {
       if (new Date(data.receivedAt).getTime() > Date.now())
         throw new BadRequestException("The received date cannot be in the future.");

@@ -354,6 +354,15 @@ export class BuyersService {
   async profile(id: string) {
     return this.present(await this.customer(id), false);
   }
+  async preferences(id: string, body?: unknown) {
+    const user = await this.customer(id);
+    if (!user.emailVerifiedAt) throw new ForbiddenException();
+    const select = { showAnnouncements: true } as const;
+    if (body === undefined)
+      return this.db.user.findUniqueOrThrow({ where: { id }, select });
+    const data = parse(z.object({ showAnnouncements: z.boolean() }).strict(), body);
+    return this.db.user.update({ where: { id }, data, select });
+  }
   async save(actorId: string, id: string, body: unknown, admin = true) {
     const data = parse(admin ? adminInput : profileInput, body);
     return this.db.$transaction(

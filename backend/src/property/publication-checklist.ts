@@ -46,18 +46,11 @@ export function publicationChecklist(
       section: "Publish",
       message: "Save this plot as a draft first so you can upload its files.",
     });
-  if (!files.photos)
+  if (!files.photos && !files.documents)
     issues.push({
-      code: "photo",
+      code: "public-file",
       section: "Files",
-      message: "Upload at least one file as a Listing photo.",
-    });
-  if (!files.documents)
-    issues.push({
-      code: "document",
-      section: "Files",
-      message:
-        "Upload at least one Public listing document. Private allocation documents do not count.",
+      message: "Add one listing photo, land brochure or public listing document.",
     });
   const beacons = plot.details.beacons;
   if (beacons.length < 3)

@@ -69,16 +69,13 @@ const sections: PolicySection[] = [
           connected services.
         </p>
         <p>
-          Property listings, platform statistics, document and site findings, ownership dashboards,
-          reservation controls, payment schedules, receipts, and co-ownership matching currently
-          include sample or preview information. Preview actions create browser-local records. They
-          do not reserve or allocate land, move money, upload legal documents to a document vault,
-          or complete a purchase.
+          The buyer workspace records annual access, purchase schedules, payment confirmations,
+          shared documents, and co-ownership agreements with your account.
         </p>
         <p>
           The website does not currently offer live online land transactions. A displayed plot,
-          price, button, record, or generated preview receipt is not a binding offer, title
-          document, allocation, or proof of payment.
+          price, button, record, or test payment receipt is not a binding offer, title document,
+          allocation, or proof of payment.
         </p>
       </>
     ),
@@ -110,15 +107,14 @@ const sections: PolicySection[] = [
   },
   {
     id: "payments",
-    title: "Prices, reservations, payments, and refunds",
+    title: "Annual access purchases payments and refunds",
     content: (
       <>
         <p>
-          No payment is due simply for creating an account. Current reservation and payment features
-          are previews, and no real payment should be made through them. Example prices, fees,
-          instalment plans, renewal charges, cancellation windows, and refund calculations on the
-          website illustrate the proposed experience; they are not an executed purchase or finance
-          agreement.
+          No payment is due simply for creating an account. Online checkout uses Paystack in test
+          mode. Example prices, fees, instalment plans, renewal charges, cancellation windows, and
+          refund calculations on the website illustrate the proposed experience; they are not an
+          executed purchase or finance agreement.
         </p>
         <p>
           If a live paid service or property transaction is introduced, the applicable price,
@@ -133,8 +129,8 @@ const sections: PolicySection[] = [
           future contract or fee policy remains subject to your mandatory consumer rights.
         </p>
         <p>
-          You can review the currently labelled <Link href="/fees">sample fee information</Link>. It
-          does not override this explanation of the service’s present availability.
+          You can review the <Link href="/fees">fee and plan information</Link>. Check the price and
+          terms on the individual listing before starting checkout.
         </p>
       </>
     ),
@@ -311,7 +307,7 @@ export default function Page() {
       introduction="Clear expectations for using MIRAI, managing your account, and understanding the information you see before taking your next step."
       summary={[
         "You must be 18 or older, provide accurate account details, and keep your credentials private.",
-        "Accounts and email verification are connected. Property, reservation, payment, and co-ownership journeys currently contain preview data and do not complete real transactions.",
+        "Buyer records are stored with your account. Online checkout runs in Paystack test mode.",
         "Creating an account does not reserve land, transfer ownership, or replace a separate property agreement. Your mandatory legal rights remain protected.",
       ]}
       sections={sections}

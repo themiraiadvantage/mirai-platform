@@ -1,0 +1,3 @@
+ALTER TABLE "PlotAsset" DROP CONSTRAINT "PlotAsset_kind_check";
+ALTER TABLE "PlotAsset" ADD CONSTRAINT "PlotAsset_kind_check"
+  CHECK ("kind" IN ('PHOTO', 'LISTING_DOCUMENT', 'BROCHURE', 'PRIVATE_DOCUMENT'));

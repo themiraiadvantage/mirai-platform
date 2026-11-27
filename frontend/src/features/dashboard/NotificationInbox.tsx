@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Bell, Check, CheckCheck, Megaphone, RefreshCw } from "lucide-react";
+import { Check, CheckCheck, Megaphone, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,29 +14,16 @@ import {
 import { useBuyerNotifications } from "@/components/mirai/BuyerNotifications";
 import { EmptyState } from "@/components/mirai/primitives";
 import { announcementDate, type BuyerNotification } from "@/lib/announcement-api";
-import { buyerAlerts, alertHref } from "@/lib/notifications";
-import { useDemo, mutateDemo } from "@/lib/demo-store";
 import { useSession } from "@/lib/session";
 
 export function NotificationInbox() {
   const inbox = useBuyerNotifications();
   const session = useSession();
-  const demo = useDemo();
-  const [tab, setTab] = useState("all");
   const [selected, setSelected] = useState<BuyerNotification | null>(null);
   const [selectedFor, setSelectedFor] = useState<string>();
   const [readerError, setReaderError] = useState("");
   const [busy, setBusy] = useState(false);
-  const activities = buyerAlerts(demo?.owned.map((o) => o.code) || [], undefined).filter(
-    (a) => a.type !== "announcement",
-  );
-  const activityUnread = activities.filter((a) => a.unread && !demo?.read.includes(a.id)).length;
-  const totalUnread = inbox.unreadCount + activityUnread;
-  const live = inbox.items.filter(
-    (item) =>
-      tab === "all" || (tab === "activity" ? item.kind === "activity" : item.kind !== "activity"),
-  );
-  const activity = tab === "announcement" ? [] : activities;
+  const totalUnread = inbox.unreadCount;
   const reader =
     selected && selectedFor === session?.id
       ? (inbox.items.find((item) => item.id === selected.id) ?? selected)
@@ -61,11 +48,6 @@ export function NotificationInbox() {
     setBusy(true);
     try {
       if (inbox.unreadCount) await inbox.markAllRead();
-      if (activityUnread)
-        mutateDemo((state) => ({
-          ...state,
-          read: [...new Set([...state.read, ...activities.map((a) => a.id)])],
-        }));
       toast.success("All notifications marked as read");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not update notifications.");
@@ -107,17 +89,6 @@ export function NotificationInbox() {
           </Button>
         </div>
       </div>
-      <div className="notification-tabs" role="group" aria-label="Filter notifications">
-        {[
-          ["all", "All updates"],
-          ["announcement", "Announcements"],
-          ["activity", "Property activity"],
-        ].map(([value, label]) => (
-          <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>
-            {label}
-          </button>
-        ))}
-      </div>
       {inbox.error && (
         <div className="notification-error" role="alert">
           <p>{inbox.error}</p>
@@ -126,7 +97,7 @@ export function NotificationInbox() {
           </Button>
         </div>
       )}
-      {inbox.loading && !inbox.items.length && tab !== "activity" ? (
+      {inbox.loading && !inbox.items.length ? (
         <div className="space-y-4" role="status" aria-label="Loading notifications">
           {[1, 2, 3].map((i) => (
             <div key={i} className="surface h-36 animate-pulse bg-slate-100" />
@@ -134,7 +105,7 @@ export function NotificationInbox() {
         </div>
       ) : (
         <div className="notification-list">
-          {live.map((item) => (
+          {inbox.items.map((item) => (
             <article
               key={item.id}
               className={`notification-card ${!item.readAt ? "is-unread" : ""}`}
@@ -170,6 +141,16 @@ export function NotificationInbox() {
                     </span>
                   )}
                 </div>
+                {item.kind === "activity" && item.href === "/dashboard/explore" && (
+                  <Link className="mt-3 inline-block text-sm font-semibold" href={item.href}>
+                    Explore all plots →
+                  </Link>
+                )}
+                {item.kind === "activity" && item.href === "/dashboard/fencing-tagging" && (
+                  <Link className="mt-3 inline-block text-sm font-semibold" href={item.href}>
+                    View fencing &amp; tagging →
+                  </Link>
+                )}
                 {item.kind === "activity" && item.href === "/dashboard/co-own" && (
                   <Link className="mt-3 inline-block text-sm font-semibold" href={item.href}>
                     Open co-ownership →
@@ -181,6 +162,14 @@ export function NotificationInbox() {
                     className="mt-3 inline-block text-sm font-medium underline"
                   >
                     Open payments →
+                  </Link>
+                )}
+                {item.kind === "activity" && item.href?.startsWith("/dashboard/plots/") && (
+                  <Link
+                    className="mt-3 inline-block text-sm font-medium underline"
+                    href={item.href}
+                  >
+                    Open purchase record →
                   </Link>
                 )}
                 {item.kind === "activity" && item.href === "/dashboard/documents" && (
@@ -195,44 +184,9 @@ export function NotificationInbox() {
               {!item.readAt && <span className="notification-unread-dot" aria-label="Unread" />}
             </article>
           ))}
-          {activity.map((item) => {
-            const unread = item.unread && !demo?.read.includes(item.id);
-            return (
-              <article key={item.id} className={`notification-card ${unread ? "is-unread" : ""}`}>
-                <span className="notification-icon">
-                  <Bell size={20} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="notification-card-meta">
-                    <span>Property update · {item.code}</span>
-                    <span>{item.time}</span>
-                  </div>
-                  <h2 className="notification-title">{item.title}</h2>
-                  <p className="notification-excerpt">{item.body}</p>
-                  <div className="notification-actions">
-                    <Link href={alertHref(item)}>View plot update →</Link>
-                    {unread && (
-                      <button
-                        className="notification-mark-read"
-                        onClick={() =>
-                          mutateDemo((state) => ({
-                            ...state,
-                            read: [...new Set([...state.read, item.id])],
-                          }))
-                        }
-                      >
-                        <Check size={14} />
-                        Mark as read
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-          {!live.length && !activity.length && !inbox.error && (
+          {!inbox.items.length && !inbox.error && (
             <EmptyState
-              title={tab === "announcement" ? "No announcements yet" : "You’re all caught up."}
+              title="You’re all caught up."
               cta={
                 <p className="text-sm text-muted-foreground">
                   New announcements and relevant updates will appear here.

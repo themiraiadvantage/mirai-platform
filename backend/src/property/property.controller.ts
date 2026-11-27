@@ -13,10 +13,11 @@ import {
 } from "@nestjs/common";
 import type { Response } from "express";
 import { AuthGuard, AuthRequest } from "../auth/auth.guard";
+import { CatalogueAccessGuard } from "../payments/catalogue-access.service";
 import { StaffGuard } from "../auth/staff.guard";
 import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { PropertyService } from "./property.service";
-import { pageInput, parse } from "./property.validation";
+import { pageInput, parse, siteChecksPageInput } from "./property.validation";
 
 function access(req: AuthRequest, ...sections: string[]) {
   if (!sections.some((s) => resolveStaffPermissions(req.auth.user).includes(s)))
@@ -42,13 +43,22 @@ function file(
 @Controller("plots")
 export class PublicPlotsController {
   constructor(private readonly service: PropertyService) {}
-  @Get() list(@Query() query: unknown) {
+  @Get("featured") featured() {
+    return this.service.featured();
+  }
+  @Get() @UseGuards(AuthGuard, CatalogueAccessGuard) list(@Query() query: unknown) {
     return this.service.plots(parse(pageInput, query));
   }
   @Get("assets/:id") async asset(@Param("id", ParseUUIDPipe) id: string, @Res() res: Response) {
     file(res, await this.service.asset(id, "public"));
   }
-  @Get(":code") plot(@Param("code") code: string) {
+  @Get("documents/:id") @UseGuards(AuthGuard, CatalogueAccessGuard) async document(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    file(res, await this.service.asset(id, "catalogue"));
+  }
+  @Get(":code") @UseGuards(AuthGuard, CatalogueAccessGuard) plot(@Param("code") code: string) {
     return this.service.plot(code);
   }
 }
@@ -56,6 +66,18 @@ export class PublicPlotsController {
 @UseGuards(AuthGuard, StaffGuard)
 export class AdminPlotsController {
   constructor(private readonly service: PropertyService) {}
+  @Get("site-checks/list") siteChecks(@Req() req: AuthRequest, @Query() query: unknown) {
+    access(req, "site-checks");
+    return this.service.siteChecks(parse(siteChecksPageInput, query));
+  }
+  @Post(":id/site-checks") saveSiteChecks(
+    @Req() req: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    access(req, "site-checks");
+    return this.service.saveSiteChecks(req.auth.user.id, id, body);
+  }
   @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
     access(req, "plots", "catalogue");
     return this.service.plots(parse(pageInput, query), true);
@@ -158,13 +180,16 @@ export class BuyerCoOwnershipController {
   @Get("summary") @UseGuards(AuthGuard) summary(@Req() req: AuthRequest) {
     return this.service.buyerSummary(req.auth.user.id);
   }
-  @Get("offers") offers(@Query() query: unknown) {
+  @Get("offers") @UseGuards(AuthGuard, CatalogueAccessGuard) offers(@Query() query: unknown) {
     return this.service.offers(parse(pageInput, query));
   }
   @Get() @UseGuards(AuthGuard) list(@Req() req: AuthRequest, @Query() query: unknown) {
     return this.service.requests(parse(pageInput, query), req.auth.user.id);
   }
-  @Post("requests") @UseGuards(AuthGuard) request(@Req() req: AuthRequest, @Body() body: unknown) {
+  @Post("requests") @UseGuards(AuthGuard, CatalogueAccessGuard) request(
+    @Req() req: AuthRequest,
+    @Body() body: unknown,
+  ) {
     return this.service.createRequest(req.auth.user.id, body);
   }
   @Post("requests/:id/accept") @UseGuards(AuthGuard) accept(

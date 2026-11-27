@@ -2,12 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Library from "./Library";
 import type { Reservation } from "@/lib/reservation-api";
+import type { Purchase } from "@/lib/purchase-api";
 const state = vi.hoisted(() => ({
-  owned: [] as { code: string; stage: string; paid: number }[],
-  saved: [] as string[],
+  purchase: null as Purchase | null,
   reservation: null as Reservation | null,
 }));
-vi.mock("@/lib/demo-store", () => ({ useDemo: () => state, downloadText: vi.fn() }));
 vi.mock("@/lib/property-api", async (original) => ({
   ...(await original<typeof import("@/lib/property-api")>()),
   usePropertyResource: (path: string) => ({
@@ -19,7 +18,9 @@ vi.mock("@/lib/property-api", async (original) => ({
         }
       : path === "/co-ownership/summary"
         ? { active: 0, allocated: 0 }
-        : { items: [] },
+        : path === "/purchases"
+          ? { items: state.purchase ? [state.purchase] : [], total: state.purchase ? 1 : 0 }
+          : { items: [] },
     loading: false,
     error: "",
     refresh: vi.fn(),
@@ -27,8 +28,7 @@ vi.mock("@/lib/property-api", async (original) => ({
 }));
 afterEach(() => {
   cleanup();
-  state.owned = [];
-  state.saved = [];
+  state.purchase = null;
   state.reservation = null;
 });
 
@@ -71,18 +71,28 @@ describe("Land Library guidance", () => {
     );
   });
   it("distinguishes empty search results and lets buyers clear their filters", () => {
-    state.owned = [{ code: "MR-4092", stage: "Reservation", paid: 0 }];
+    state.purchase = {
+      id: "purchase-1",
+      reservationId: "reserved-1",
+      plan: "3mo",
+      stage: "Payment",
+      paid: 0,
+      total: 6000000,
+      allocatedAt: null,
+      document: null,
+      instalments: [],
+      plot: { code: "TEST-001", title: "Epe plot", location: "Epe", state: "Lagos" },
+    };
     render(<Library />);
     fireEvent.change(screen.getByLabelText("Search library"), { target: { value: "missing" } });
-    expect(screen.getByText("No plots match these filters.")).toBeInTheDocument();
+    expect(screen.getByText("No purchases match these filters.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getByRole("link", { name: /Open record/ })).toHaveAttribute(
       "href",
-      "/dashboard/plots/MR-4092",
+      "/dashboard/plots/TEST-001",
     );
   });
   it("shows the account shortlist instead of browser-only sample saves", () => {
-    state.saved = ["MR-4092"];
     render(<Library />);
     fireEvent.click(screen.getByRole("button", { name: /Saved plots/ }));
     expect(screen.queryByRole("link", { name: /Open record/ })).not.toBeInTheDocument();

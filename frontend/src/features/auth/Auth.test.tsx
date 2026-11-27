@@ -24,6 +24,51 @@ function fillSignIn() {
   });
 }
 describe("connected authentication forms", () => {
+  it("requests a buyer reset link without navigating to email verification", async () => {
+    mocks.request.mockResolvedValueOnce({
+      message: "If an eligible buyer account exists, we’ll send a password reset link.",
+    });
+    render(<Auth mode="forgot" />);
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "Buyer@Example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("password reset link");
+    expect(mocks.request).toHaveBeenCalledWith("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email: "buyer@example.com" }),
+    });
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("checks confirmation, submits the emailed reset token, and links back to sign in", async () => {
+    const token = "a".repeat(64);
+    window.history.replaceState({}, "", `/reset-password#token=${token}`);
+    mocks.request.mockResolvedValueOnce({ message: "Password updated." });
+    render(<Auth mode="reset" />);
+    fireEvent.change(await screen.findByLabelText("New password"), {
+      target: { value: "NewPassword1!" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "Different1!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("passwords do not match");
+    expect(mocks.request).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "NewPassword1!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("link", { name: "Continue to sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in",
+    );
+    expect(mocks.request).toHaveBeenCalledWith("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, password: "NewPassword1!" }),
+    });
+    expect(window.location.hash).toBe("");
+  });
   it("keeps the selected plot through signup, verification and sign-in", async () => {
     const target = "/dashboard/explore/MR-4092?plan=3mo#plans";
     const query = `?redirect=${encodeURIComponent(target)}`;

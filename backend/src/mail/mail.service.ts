@@ -1,8 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import nodemailer from "nodemailer";
 import { config } from "../config";
-import { verificationEmail, staffInvitationEmail } from "./templates";
-import { withBrandLogo } from "./brand";
+import { verificationEmail, staffInvitationEmail, buyerPasswordResetEmail } from "./templates";
 
 @Injectable()
 export class MailService {
@@ -35,7 +34,7 @@ export class MailService {
       await this.transport.sendMail({
         from: config.MAIL_FROM || `MIRAI <${config.SMTP_USER}>`,
         to: email,
-        ...withBrandLogo(message),
+        ...message,
       });
     } catch {
       this.logger.error("Staff invitation delivery failed");
@@ -54,13 +53,28 @@ export class MailService {
       await this.transport.sendMail({
         from: config.MAIL_FROM || `MIRAI <${config.SMTP_USER}>`,
         to: email,
-        ...withBrandLogo(message),
+        ...message,
       });
     } catch {
       this.logger.error("Verification email delivery failed");
       throw new ServiceUnavailableException(
         "Email delivery is temporarily unavailable. Please request a new verification email shortly.",
       );
+    }
+  }
+  async sendBuyerPasswordReset(email: string, name: string, token: string) {
+    const link = new URL("/reset-password", config.FRONTEND_URL);
+    link.hash = new URLSearchParams({ token }).toString();
+    const message = buyerPasswordResetEmail(name, link.href);
+    try {
+      await this.transport.sendMail({
+        from: config.MAIL_FROM || `MIRAI <${config.SMTP_USER}>`,
+        to: email,
+        ...message,
+      });
+    } catch {
+      this.logger.error("Buyer password reset email delivery failed");
+      throw new ServiceUnavailableException("Password reset email delivery failed.");
     }
   }
 }

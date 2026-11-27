@@ -119,6 +119,19 @@ test(
             expiresIn: "1h",
           },
         );
+        if (!role)
+          await db.cataloguePayment.create({
+            data: {
+              userId: user.id,
+              reference: "MEMBER-" + randomUUID(),
+              amountKobo: 3000000n,
+              status: "SUCCESS",
+              paidAt: new Date(),
+              startsAt: new Date(Date.now() - 1000),
+              expiresAt: new Date(Date.now() + 365 * 86400000),
+              checkoutExpiresAt: new Date(),
+            },
+          });
         return { ...user, token };
       }
       const owner = await account("owner", "SUPER_ADMIN"),
@@ -199,7 +212,7 @@ test(
         assert.equal(listing.recordVersion, 1);
         assert.equal(listing.fileVersion, 1);
         assert.equal(listing.data, undefined);
-        const body = (await api.get(`/api/v1/plots/assets/${listing.id}`).expect(200)).body;
+        const body = (await get(`/plots/documents/${listing.id}`, a).expect(200)).body;
         assert.match(Buffer.from(body).toString(), /original/);
       });
       await t.test("uses real plot/buyer lookups and excludes ineligible recipients", async () => {

@@ -1,6 +1,6 @@
 # MIRAI Platform
 
-MIRAI brings land discovery, reservations, documents and co-ownership into one workspace for buyers and the team managing the platform.
+MIRAI brings annual land catalogue access, purchase records, documents and co-ownership into one workspace for buyers and the team managing the platform.
 
 This monorepo contains the public website, buyer dashboard, admin portal, backend API and database migrations.
 
@@ -8,27 +8,30 @@ This monorepo contains the public website, buyer dashboard, admin portal, backen
 
 - **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS, Radix UI and Leaflet.
 - **Backend:** NestJS, Prisma and PostgreSQL.
-- **Services:** Cloudinary for plot photos, SMTP for account emails and Paystack for reservation checkout.
+- **Services:** Cloudinary for plot photos, SMTP for account emails and Paystack for annual access, instalments and co-ownership contributions.
 - **Testing:** Vitest, Testing Library and Node.js integration tests.
 
 ## Current features
 
 | Area | Connected functionality |
 | --- | --- |
-| Accounts | Signup, email verification, login, refresh sessions and logout |
+| Accounts | Signup, email verification, login, password reset, refresh sessions and logout |
 | Admin access | Owner bootstrap, email invitations, permissions and staff suspension |
 | Plots | Listing details, pricing, photo uploads, map boundaries and publication checks |
-| Buyer library | Saved plots, reservations and access dates |
+| Annual access | One ₦30,000 payment gives a buyer 12 months of access to all published plots, their details and public listing documents |
+| Buyer library | Saved plots, reservations, purchase schedules, balances and allocation records |
 | Payments | Hosted Paystack checkout, server verification, webhooks and receipts |
 | Documents | Uploads, visibility controls, buyer assignment, downloads and version history |
-| Co-ownership | Published terms, requests, partner proposals, acceptance, recorded contributions and allocations |
+| Co-ownership | Published terms, requests, partner proposals, acceptance, verified Paystack or staff-recorded contributions and allocations |
 | Buyers & ownership | Real customer accounts, linked records, contact details and private staff notes |
 | Communications | Announcements, buyer notifications and backend activity history |
-| Settings | Admin settings, buyer contact profiles and owner-only reservation defaults |
+| Settings | Admin company profile, buyer contact details and in-app announcement preferences |
 
-Some site-check screens, legacy ownership views and preferences still contain browser-local preview features. These are not authoritative ownership records. The separate admin Verification queue has been removed; plot verification status remains in the plot editor.
+Annual access does not hold any plot. From Admin → Reservations → Start purchase, enter the buyer email and the agreed plot code, then issue the purchase schedule. The buyer opens the record in Land Library and pays through Paystack. After all instalments are confirmed, share a private PDF through Documents and record the allocation.
 
-**Payments currently use Paystack test mode.** The interface uses normal payment wording for demonstrations, but the backend accepts test credentials only. Live settlement, automatic co-ownership contributions, escrow and refund processing are not implemented. Recording an allocation does not itself transfer legal title.
+Existing paid access is credited for its remaining period during migration. Earlier reservation receipts and actual purchase records remain available. Expired annual access requires another payment to browse the catalogue, while the buyer can continue opening their payment history and private purchase documents.
+
+**Payments currently use Paystack test mode.** Refunds and escrow are handled outside the online checkout flow. Recording an allocation does not itself transfer legal title.
 
 ## Local setup
 
@@ -38,7 +41,7 @@ Some site-check screens, legacy ownership views and preferences still contain br
 - PostgreSQL with permission to apply migrations.
 - SMTP credentials for verification and invitation emails.
 - Cloudinary credentials for photo uploads.
-- Paystack test credentials for reservation checkout.
+- Paystack test credentials for checkout.
 
 ### 1. Install and configure
 

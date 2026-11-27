@@ -39,19 +39,46 @@ test("verification email escapes user content and includes matching plain text",
   assert.ok(email.html.includes("token=test&amp;other=value"));
 });
 
-test("email branding embeds the supplied logo as an inline attachment", () => {
-  const { verificationEmail } = require("../dist/mail/templates");
-  const { withBrandLogo } = require("../dist/mail/brand");
-  const message = withBrandLogo(verificationEmail("Buyer", "123456"));
-  assert.ok(message.html.includes('src="cid:mirai-brand-logo"'));
-  assert.ok(!message.html.includes("data:image/png;base64,"));
-  assert.equal(message.attachments[0].cid, "mirai-brand-logo");
-  assert.equal(message.attachments[0].contentType, "image/png");
-  assert.ok(!message.html.includes("display:inline-block;background:#fff;padding:8px 12px"));
-  assert.ok(message.html.includes('align="center" bgcolor="#00101A"'));
-  assert.ok(
-    message.attachments[0].content.equals(fs.readFileSync("assets/mirai-logo-white-email.png")),
-  );
+test("auth emails render the hosted logo without adding a MIME attachment", async () => {
+  const nodemailer = require("nodemailer");
+  const {
+    verificationEmail,
+    buyerPasswordResetEmail,
+    staffInvitationEmail,
+  } = require("../dist/mail/templates");
+  const logo = "https://assets.example.invalid/mirai-logo.png";
+  const previousLogo = process.env.MAIL_LOGO_URL;
+  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
+  try {
+    process.env.MAIL_LOGO_URL = logo;
+    for (const message of [
+      verificationEmail("Buyer", "123456"),
+      buyerPasswordResetEmail("Buyer", "https://example.invalid/reset"),
+      staffInvitationEmail("Staff", "Admin", "https://example.invalid/setup", false),
+    ]) {
+      assert.ok(message.html.includes(`src="${logo}"`));
+      assert.ok(message.html.includes('alt="MIRAI"'));
+      const rendered = await transport.sendMail({
+        from: "mirai@example.invalid",
+        to: "preview@example.invalid",
+        ...message,
+      });
+      const mime = rendered.message.toString("utf8");
+      assert.match(mime, /Content-Type: text\/html/i);
+      assert.doesNotMatch(
+        mime,
+        /Content-Type: image\/|Content-ID:|Content-Disposition:\s*(?:inline|attachment)/i,
+      );
+    }
+    process.env.MAIL_LOGO_URL = "http://localhost:3000/brand/logo.png";
+    const fallback = verificationEmail("Buyer", "123456").html;
+    assert.ok(fallback.includes(">MIRAI</span>"));
+    assert.ok(!fallback.includes("localhost"));
+  } finally {
+    if (previousLogo === undefined) delete process.env.MAIL_LOGO_URL;
+    else process.env.MAIL_LOGO_URL = previousLogo;
+    transport.close();
+  }
 });
 
 test(
@@ -98,10 +125,12 @@ test(
       const { PrismaService } = require("../dist/database/prisma.service");
       const { ThrottlerStorage } = require("@nestjs/throttler");
       const emails = [];
+      const resets = [];
       let failMail = false;
       const module = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(MailService)
         .useValue({
+          sendBuyerPasswordReset: async (email, _name, token) => resets.push({ email, token }),
           sendVerification: async (email, name, token, code) => {
             if (failMail) {
               const { ServiceUnavailableException } = require("@nestjs/common");
@@ -418,6 +447,96 @@ test(
           .send(credentials)
           .expect(403);
       });
+
+      await t.test(
+        "buyer reset links are private, single use, and revoke existing sessions",
+        async () => {
+          const user = await db.user.findUniqueOrThrow({ where: { email: credentials.email } });
+          const oldLogin = await api.post(`${prefix}/login`).send(credentials).expect(200);
+          const start = (email) =>
+            api.post(`${prefix}/forgot-password`).send({ email }).expect(202);
+          const [requested, repeated, unknown] = await Promise.all([
+            start(credentials.email),
+            start(credentials.email),
+            start("unknown-reset@example.invalid"),
+          ]);
+          assert.deepEqual(requested.body, unknown.body);
+          assert.deepEqual(repeated.body, unknown.body);
+          assert.equal(resets.length, 1);
+          const { token } = resets[0];
+          const record = await db.buyerPasswordReset.findUniqueOrThrow({
+            where: { userId: user.id },
+          });
+          assert.notEqual(record.tokenHash, token);
+          assert.ok(record.expiresAt > new Date());
+          const reset = (password) =>
+            api.post(`${prefix}/reset-password`).send({ token, password });
+          await reset("short").expect(400);
+          const attempts = await Promise.all([reset("NewPassword1!"), reset("OtherPassword2!")]);
+          assert.deepEqual(attempts.map((response) => response.status).sort(), [200, 400]);
+          const password = attempts[0].status === 200 ? "NewPassword1!" : "OtherPassword2!";
+          await reset("RepeatedPassword3!").expect(400);
+          await api
+            .get(`${prefix}/me`)
+            .set("Authorization", `Bearer ${oldLogin.body.accessToken}`)
+            .expect(401);
+          await api
+            .post(`${prefix}/refresh`)
+            .set("Origin", process.env.FRONTEND_URL)
+            .set("Cookie", oldLogin.headers["set-cookie"][0].split(";")[0])
+            .expect(401);
+          await api.post(`${prefix}/login`).send(credentials).expect(401);
+          await api
+            .post(`${prefix}/login`)
+            .send({ ...credentials, password })
+            .expect(200);
+        },
+      );
+
+      await t.test(
+        "expired links and staff accounts cannot use buyer password recovery",
+        async () => {
+          const buyer = await db.user.findUniqueOrThrow({ where: { email: credentials.email } });
+          const staff = await db.user.create({
+            data: {
+              email: "reset-staff@example.invalid",
+              name: "Staff",
+              passwordHash: buyer.passwordHash,
+              emailVerifiedAt: new Date(),
+              staffRole: "ADMIN",
+              staffActive: true,
+            },
+          });
+          const start = (email) =>
+            api.post(`${prefix}/forgot-password`).send({ email }).expect(202);
+          const count = resets.length;
+          const staffRequest = await start(staff.email);
+          const buyerRequest = await start(buyer.email);
+          assert.deepEqual(staffRequest.body, buyerRequest.body);
+          assert.equal(resets.length, count + 1);
+          const { token } = resets.at(-1);
+          const reset = () =>
+            api.post(`${prefix}/reset-password`).send({ token, password: "ChangedPass1!" });
+          await db.buyerPasswordReset.update({
+            where: { userId: buyer.id },
+            data: { expiresAt: new Date(0) },
+          });
+          await reset().expect(400);
+          await db.buyerPasswordReset.update({
+            where: { userId: buyer.id },
+            data: { expiresAt: new Date(Date.now() + 60_000) },
+          });
+          await db.user.update({
+            where: { id: buyer.id },
+            data: { staffRole: "ADMIN", staffActive: true },
+          });
+          await reset().expect(400);
+          assert.equal(
+            (await db.user.findUniqueOrThrow({ where: { id: buyer.id } })).passwordHash,
+            buyer.passwordHash,
+          );
+        },
+      );
     } finally {
       if (app) await app.close();
       // This schema name is generated here, never accepted from an environment variable.

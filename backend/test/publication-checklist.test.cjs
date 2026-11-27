@@ -17,16 +17,20 @@ const plot = {
     ],
   },
 };
-test("publication checklist identifies the specific missing file", () => {
+test("publication accepts one photo or one public document and requires one public file", () => {
   assert.deepEqual(
     publicationChecklist(plot, { saved: true, photos: 0, documents: 1 }).map((i) => i.code),
-    ["photo"],
+    [],
   );
   assert.deepEqual(
     publicationChecklist(plot, { saved: true, photos: 1, documents: 0 }).map((i) => i.code),
-    ["document"],
+    [],
   );
   assert.deepEqual(publicationChecklist(plot, { saved: true, photos: 1, documents: 1 }), []);
+  assert.deepEqual(
+    publicationChecklist(plot, { saved: true, photos: 0, documents: 0 }).map((i) => i.code),
+    ["public-file"],
+  );
 });
 test("all missing details, files and corners are returned together with their sections", () => {
   const issues = publicationChecklist(
@@ -35,9 +39,9 @@ test("all missing details, files and corners are returned together with their se
   );
   assert.deepEqual(
     issues.map((i) => i.code),
-    ["title", "state", "price", "draft", "photo", "document", "corners"],
+    ["title", "state", "price", "draft", "public-file", "corners"],
   );
-  assert.equal(issues.find((i) => i.code === "photo").section, "Files");
+  assert.equal(issues.find((i) => i.code === "public-file").section, "Files");
   assert.equal(issues.find((i) => i.code === "corners").section, "Map & boundaries");
 });
 test("overlapping corners and straight-line boundaries have distinct actionable errors", () => {

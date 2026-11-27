@@ -8,6 +8,7 @@ export const STAFF_SECTIONS = [
   "reservations",
   "payments",
   "site-checks",
+  "fencing-tagging",
   "co-ownership",
   "announcements",
   "audit",

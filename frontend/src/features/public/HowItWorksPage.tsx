@@ -22,7 +22,7 @@ const WHO = [
   {
     who: "Verification reviewer",
     what: "Checks the title at the Lands Registry and records the result.",
-    when: "Within 14 days of reservation",
+    when: "During the purchase review",
   },
   {
     who: "Legal partner",
@@ -56,8 +56,8 @@ export default function HowItWorksPage() {
               to <span>ownership.</span>
             </h1>
             <p>
-              You see what has been checked, by whom and when, before you pay anything beyond the
-              reservation.
+              One annual pass gives you access to every published plot. Review the available
+              details, compare land and agree your purchase with MIRAI.
             </p>
             <a className="estate-button estate-button-gold" href="#ownership-guide">
               Explore the 7 steps <ArrowDown size={18} />

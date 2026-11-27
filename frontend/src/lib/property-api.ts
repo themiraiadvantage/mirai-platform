@@ -3,13 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "./api";
 import { authenticatedRequest } from "./announcement-api";
 import { getAccessToken, useSession } from "./session";
-import type { Plot } from "./data";
+import type { MapPlot } from "./data";
 
 export type Asset = {
   id: string;
   name: string;
   mime: string;
-  kind: "PHOTO" | "LISTING_DOCUMENT" | "PRIVATE_DOCUMENT";
+  kind: "PHOTO" | "LISTING_DOCUMENT" | "BROCHURE" | "PRIVATE_DOCUMENT";
 };
 export type PublicationIssue = {
   section: "Details" | "Pricing" | "Files" | "Map & boundaries" | "Publish";
@@ -60,6 +60,7 @@ export type LivePlot = {
   updatedAt: string;
   createdAt?: string;
   details: {
+    droneFootage?: import("./drone-footage").DroneVideo[];
     plans: ("Outright" | "3mo" | "6mo")[];
     latitude: number;
     longitude: number;
@@ -163,7 +164,7 @@ export function usePropertySearch(value: string) {
   }, [value]);
   return search;
 }
-export function mapPlot(p: LivePlot): Plot {
+export function mapPlot(p: LivePlot): MapPlot {
   const beacons = p.details.beacons || [];
   const lats = beacons.map((b) => b.lat),
     lngs = beacons.map((b) => b.lng);
@@ -174,23 +175,13 @@ export function mapPlot(p: LivePlot): Plot {
   return {
     code: p.code,
     location: p.location,
-    lga: p.lga,
-    state: p.state as Plot["state"],
     size: p.size,
-    price: Number(p.price),
-    plans: p.details.plans,
-    status: p.verification,
-    siteStatus: p.details.siteStatus as Plot["siteStatus"],
-    docSummary: p.details.docSummary,
     beacons,
     centre: [p.details.latitude, p.details.longitude],
     shape: beacons.map((b) => [
       10 + ((b.lng - minLng) / width) * 80,
       90 - ((b.lat - minLat) / height) * 80,
     ]),
-    docs: [],
-    checks: [],
-    photo: 0,
   };
 }
 export const post = <T>(path: string, body: unknown = {}) =>

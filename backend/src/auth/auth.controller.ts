@@ -18,7 +18,14 @@ import { AuthGuard, AuthRequest } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { StaffService } from "./staff.service";
 import { AcceptStaffDto } from "./staff.dto";
-import { EmailDto, LoginDto, SignupDto, VerifyEmailDto, VerifyCodeDto } from "./dto";
+import {
+  EmailDto,
+  LoginDto,
+  ResetBuyerPasswordDto,
+  SignupDto,
+  VerifyEmailDto,
+  VerifyCodeDto,
+} from "./dto";
 
 const cookieOptions = {
   httpOnly: true,
@@ -57,6 +64,20 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   resend(@Body() body: EmailDto) {
     return this.auth.resend(body.email);
+  }
+
+  @Post("forgot-password")
+  @HttpCode(202)
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  forgotPassword(@Body() body: EmailDto) {
+    return this.auth.requestBuyerPasswordReset(body.email);
+  }
+
+  @Post("reset-password")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  resetPassword(@Body() body: ResetBuyerPasswordDto) {
+    return this.auth.resetBuyerPassword(body.token, body.password);
   }
 
   @Post("verify-email")

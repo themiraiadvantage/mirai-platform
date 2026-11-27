@@ -2,16 +2,16 @@ import { ArrowRight } from "lucide-react";
 
 export const STEPS = [
   {
+    t: "Activate access",
+    d: "Pay ₦30,000 once for a year of access to all published plots.",
+  },
+  {
     t: "Discover",
-    d: "Browse plots with confirmed and pending details clearly separated.",
+    d: "Explore every published plot and compare the available options.",
   },
   {
     t: "Review",
-    d: "Read every document status, site check and cost before paying.",
-  },
-  {
-    t: "Reserve",
-    d: "Hold a plot for ₦30,000 with 12 months of live location access.",
+    d: "Read the documents, site checks and full costs before choosing land.",
   },
   {
     t: "Verify",

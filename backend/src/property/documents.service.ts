@@ -71,7 +71,13 @@ export class DocumentsService {
       emailVerifiedAt: { not: null },
       OR: [
         {
-          reservations: { some: { plotId, status: "ACTIVE", accessExpiresAt: { gt: new Date() } } },
+          reservations: {
+            some: {
+              plotId,
+              status: "ACTIVE",
+              OR: [{ accessExpiresAt: { gt: new Date() } }, { purchase: { isNot: null } }],
+            },
+          },
         },
         { coRequests: { some: { plotId, status: { in: ["PROPOSED", "ACTIVE", "ALLOCATED"] } } } },
         { coAllocations: { some: { match: { plotId } } } },
@@ -129,7 +135,7 @@ export class DocumentsService {
     const where: Prisma.PlotAssetWhereInput = {
       kind:
         q.visibility === "Listing"
-          ? "LISTING_DOCUMENT"
+          ? { in: ["LISTING_DOCUMENT", "BROCHURE"] }
           : q.visibility
             ? "PRIVATE_DOCUMENT"
             : { not: "PHOTO" },
@@ -171,7 +177,7 @@ export class DocumentsService {
       stats: {
         total: counts.reduce((s, c) => s + c._count, 0),
         listing: counts
-          .filter((c) => c.kind === "LISTING_DOCUMENT")
+          .filter((c) => c.kind === "LISTING_DOCUMENT" || c.kind === "BROCHURE")
           .reduce((s, c) => s + c._count, 0),
         buyer: counts.filter((c) => c.recipientId !== null).reduce((s, c) => s + c._count, 0),
         staff: counts
@@ -218,7 +224,11 @@ export class DocumentsService {
           throw new ConflictException("This document changed. Reload it before saving.");
         if (previous && previous.plotId !== data.plotId)
           throw new BadRequestException("An existing document cannot be moved to another plot.");
-        if (previous && (await tx.coAllocation.count({ where: { documentId: previous.id } })))
+        if (
+          previous &&
+          ((await tx.coAllocation.count({ where: { documentId: previous.id } })) ||
+            (await tx.plotPurchase.count({ where: { documentId: previous.id } })))
+        )
           throw new ConflictException(
             "Allocated documents are permanent ownership records and cannot be changed here.",
           );
@@ -230,7 +240,12 @@ export class DocumentsService {
           throw new BadRequestException("Keep up to 30 files per plot.");
         if (previous && bytes && previous.fileVersion >= 20)
           throw new BadRequestException("Keep up to 20 versions of each document.");
-        const kind = data.visibility === "Listing" ? "LISTING_DOCUMENT" : "PRIVATE_DOCUMENT";
+        const kind =
+          data.visibility === "Listing"
+            ? previous?.kind === "BROCHURE"
+              ? "BROCHURE"
+              : "LISTING_DOCUMENT"
+            : "PRIVATE_DOCUMENT";
         const recipientId = data.visibility === "Buyer only" ? data.buyerId : null;
         if (
           data.visibility === "Buyer only" &&
@@ -240,16 +255,23 @@ export class DocumentsService {
           throw new BadRequestException(
             "Choose a buyer with an active reservation or co-ownership record for this plot.",
           );
-        if (previous?.kind === "LISTING_DOCUMENT" && kind !== previous.kind) {
+        if (
+          previous &&
+          ["LISTING_DOCUMENT", "BROCHURE"].includes(previous.kind) &&
+          kind === "PRIVATE_DOCUMENT"
+        ) {
           const plot = await tx.propertyPlot.findUniqueOrThrow({ where: { id: data.plotId } });
           if (
             plot.publication === "Published" &&
             (await tx.plotAsset.count({
-              where: { plotId: data.plotId, kind: "LISTING_DOCUMENT" },
+              where: {
+                plotId: data.plotId,
+                kind: { in: ["PHOTO", "LISTING_DOCUMENT", "BROCHURE"] },
+              },
             })) <= 1
           )
             throw new ConflictException(
-              "Add another public listing document before making this one private.",
+              "Add a photo, brochure or public listing document before making this last public file private.",
             );
         }
         const values = {

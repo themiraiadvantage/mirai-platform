@@ -47,4 +47,10 @@ export class BuyerProfileController {
   @Post() save(@Req() req: AuthRequest, @Body() body: unknown) {
     return this.buyers.save(req.auth.user.id, req.auth.user.id, body, false);
   }
+  @Get("preferences") preferences(@Req() req: AuthRequest) {
+    return this.buyers.preferences(req.auth.user.id);
+  }
+  @Post("preferences") savePreferences(@Req() req: AuthRequest, @Body() body: unknown) {
+    return this.buyers.preferences(req.auth.user.id, body);
+  }
 }

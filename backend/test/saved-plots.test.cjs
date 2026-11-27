@@ -119,6 +119,19 @@ test(
             expiresIn: "1h",
           },
         );
+        if (!role)
+          await db.cataloguePayment.create({
+            data: {
+              userId: user.id,
+              reference: "MEMBER-" + randomUUID(),
+              amountKobo: 3000000n,
+              status: "SUCCESS",
+              paidAt: new Date(),
+              startsAt: new Date(Date.now() - 1000),
+              expiresAt: new Date(Date.now() + 365 * 86400000),
+              checkoutExpiresAt: new Date(),
+            },
+          });
         return { ...user, token };
       }
       const owner = await account("owner", "SUPER_ADMIN"),
