@@ -69,12 +69,13 @@ describe("connected authentication forms", () => {
     });
     expect(window.location.hash).toBe("");
   });
-  it("keeps the selected plot through signup, verification and sign-in", async () => {
+  it("signs a new buyer straight in and keeps the selected plot", async () => {
     const target = "/dashboard/explore/MR-4092?plan=3mo#plans";
     const query = `?redirect=${encodeURIComponent(target)}`;
     window.history.replaceState({}, "", `/sign-up${query}`);
     mocks.request.mockResolvedValue({ message: "Accepted" });
-    const signup = render(<Auth mode="sign-up" />);
+    mocks.signIn.mockResolvedValueOnce({ name: "Buyer" });
+    render(<Auth mode="sign-up" />);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
       `/sign-in${query}`,
@@ -84,24 +85,10 @@ describe("connected authentication forms", () => {
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "Abcdef1!" } });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.submit(screen.getByRole("button", { name: "Create account" }).closest("form")!);
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/verify-email${query}`));
-    expect(sessionStorage.getItem("mirai-auth-redirect")).toBe(target);
-    signup.unmount();
-    window.history.replaceState({}, "", "/verify-email");
-    const verification = render(<Auth mode="verify" />);
-    fireEvent.change(screen.getByLabelText("Verification code"), { target: { value: "012345" } });
-    fireEvent.submit(screen.getByRole("button", { name: "Verify email" }).closest("form")!);
-    expect(await screen.findByRole("link", { name: "Continue to sign in" })).toHaveAttribute(
-      "href",
-      `/sign-in${query}`,
+    await waitFor(() =>
+      expect(mocks.signIn).toHaveBeenCalledWith("buyer@example.com", "Abcdef1!"),
     );
-    verification.unmount();
-    window.history.replaceState({}, "", "/sign-in");
-    mocks.signIn.mockResolvedValueOnce({ name: "Buyer" });
-    render(<Auth mode="sign-in" />);
-    fillSignIn();
-    fireEvent.submit(screen.getByRole("button", { name: "Sign in" }).closest("form")!);
-    await waitFor(() => expect(mocks.replace).toHaveBeenLastCalledWith(target));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(target));
   });
   it("shows real sign-in fields without demo accounts or fabricated verification", () => {
     render(<Auth mode="sign-in" />);
@@ -125,8 +112,11 @@ describe("connected authentication forms", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/dashboard"));
     expect(mocks.signIn).toHaveBeenCalledWith("buyer@example.com", "Abcdef1!");
   });
-  it("sends signup to the backend and waits for an email link instead of creating a session", async () => {
+  it("sends signup to the backend and falls back to verification when the server requires it", async () => {
     mocks.request.mockResolvedValueOnce({ message: "Accepted" });
+    mocks.signIn.mockRejectedValueOnce(
+      new ApiError("Please verify your email before signing in.", 403),
+    );
     render(<Auth mode="sign-up" />);
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: " Test Buyer " } });
     fillSignIn();
@@ -144,7 +134,7 @@ describe("connected authentication forms", () => {
         }),
       }),
     );
-    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.signIn).toHaveBeenCalledWith("buyer@example.com", "Abcdef1!");
     expect(screen.getByRole("button", { name: "Resend email in 60s" })).toBeDisabled();
   });
   it("offers a real resend when the backend requires email verification", async () => {

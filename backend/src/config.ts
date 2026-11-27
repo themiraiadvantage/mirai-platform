@@ -16,6 +16,11 @@ const schema = z.object({
   SMTP_USER: z.string().email(),
   SMTP_PASS: z.string().min(1),
   MAIL_FROM: z.string().optional(),
+  // TEST ONLY: skip the emailed OTP so new accounts get access immediately.
+  DISABLE_EMAIL_VERIFICATION: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CLOUDINARY_CLOUD_NAME: z
     .string()
     .trim()

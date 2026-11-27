@@ -170,10 +170,3 @@ Build both apps, apply migrations and run the frontend and API as separate proce
 Paystack webhooks need a publicly reachable HTTPS API; localhost is not reachable by the provider. Local checkout uses return-page verification. A deployed checkout should also configure `/api/v1/payments/paystack/webhook`.
 
 Keep credentials outside source control. Set up monitoring, backups and retention policies before launch. Rate limiting currently uses per-process memory; multiple API instances need a shared throttling strategy. Review remaining preview screens and the test-only payment restriction before production rollout.
-
-## Documentation
-
-- [Backend setup and API notes](backend/README.md)
-- [Frontend development](frontend/README.md)
-- [Co-ownership implementation](backend/docs/co-ownership.md)
-- [Paystack test checkout](backend/docs/paystack-test-checkout.md)

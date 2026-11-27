@@ -212,10 +212,23 @@ export default function Auth({
           body: JSON.stringify({ name: name.trim(), email: normalizedEmail, password }),
         });
         setEmail(normalizedEmail);
-        setPassword("");
-        setConfirmPassword("");
-        openVerification(normalizedEmail);
-        setCooldown(60);
+        try {
+          // When email verification is disabled on the server the new account is
+          // active immediately, so sign in and go straight to the workspace.
+          await signIn(normalizedEmail, password);
+          const target = currentDestination();
+          setDestination(target);
+          router.replace(target);
+        } catch (signInFailure) {
+          if (signInFailure instanceof ApiError && signInFailure.status === 403) {
+            setPassword("");
+            setConfirmPassword("");
+            openVerification(normalizedEmail);
+            setCooldown(60);
+          } else {
+            throw signInFailure;
+          }
+        }
       } else {
         await signIn(normalizedEmail, password);
         const target = currentDestination();

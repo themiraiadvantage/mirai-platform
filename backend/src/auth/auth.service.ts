@@ -65,9 +65,17 @@ export class AuthService {
     const passwordHash = await argon2.hash(input.password, passwordOptions);
     try {
       const user = await this.db.user.create({
-        data: { email: input.email, name: input.name, passwordHash },
+        data: {
+          email: input.email,
+          name: input.name,
+          passwordHash,
+          // TEST ONLY: when DISABLE_EMAIL_VERIFICATION is set, activate the account
+          // straight away so signup grants immediate access (no OTP email is sent).
+          ...(config.DISABLE_EMAIL_VERIFICATION ? { emailVerifiedAt: new Date() } : {}),
+        },
       });
-      await this.issueVerification(user.id, user.email, user.name);
+      if (!config.DISABLE_EMAIL_VERIFICATION)
+        await this.issueVerification(user.id, user.email, user.name);
     } catch (error) {
       if ((error as { code?: string }).code !== "P2002") throw error;
       return this.resend(input.email);
