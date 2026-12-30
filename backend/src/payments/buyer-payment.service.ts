@@ -12,7 +12,8 @@ import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { PrismaService } from "../database/prisma.service";
 import { Prisma } from "../generated/prisma/client";
 import { parse } from "../property/property.validation";
-import { PaystackService } from "./paystack.service";
+import { config } from "../config";
+import { FlutterwaveService } from "./flutterwave.service";
 import { paymentRecord } from "./purchase.service";
 
 export const buyerReferencePattern = /^MIRAI-BUY-[a-f0-9]{32}$/;
@@ -22,8 +23,9 @@ const checkoutInput = z.union([
 ]);
 const include = {
   user: { select: { id: true, name: true, email: true } },
-  instalment: { include: { purchase: { include: { reservation: { include: { plot: true } } } } } },
+  instalment: { include: { purchase: { include: { plot: true } } } },
   coRequest: { include: { match: true, plot: true, contributions: true } },
+  fencingInstalment: { include: { request: { include: { plot: true } } } },
 } satisfies Prisma.BuyerPaymentInclude;
 
 function remaining(request: {
@@ -37,12 +39,13 @@ function remaining(request: {
 }
 
 function present(row: Prisma.BuyerPaymentGetPayload<{ include: typeof include }>) {
-  const plot = row.instalment?.purchase.reservation.plot ?? row.coRequest!.plot;
+  const plot = row.instalment?.purchase.plot ?? row.coRequest?.plot ?? row.fencingInstalment?.request.plot;
   return {
     id: row.id,
     ...paymentRecord(row),
-    purpose: row.instalmentId ? "Instalment" : "Co-ownership contribution",
-    plot: { code: plot.code, title: plot.title },
+    manualReference: row.manualReference,
+    purpose: row.instalmentId ? "Instalment" : row.fencingInstalmentId ? "Fencing & tagging" : row.passInstalmentId ? "Mirai Pass" : "Fractional Ownership contribution",
+    plot: { code: plot?.code ?? (row.passInstalmentId ? "Mirai Pass" : "Fencing"), title: plot?.title ?? (row.passInstalmentId ? "Mirai Pass" : "Fencing & tagging") },
     createdAt: row.createdAt,
   };
 }
@@ -51,7 +54,7 @@ function present(row: Prisma.BuyerPaymentGetPayload<{ include: typeof include }>
 export class BuyerPaymentService {
   constructor(
     private readonly db: PrismaService,
-    private readonly paystack: PaystackService,
+    private readonly flutterwave: FlutterwaveService,
   ) {}
 
   private write<T>(work: (tx: Prisma.TransactionClient) => Promise<T>) {
@@ -90,14 +93,16 @@ export class BuyerPaymentService {
 
   async checkout(userId: string, body: unknown) {
     const target = parse(checkoutInput, body);
-    this.paystack.assertConfigured();
+    if (typeof body === "object" && body !== null && "instalmentId" in body)
+      throw new BadRequestException("Submit a manual payment reference for this installment.");
+    this.flutterwave.assertConfigured();
     const intent = await this.write(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
       if (user.staffRole || !user.emailVerifiedAt) throw new ForbiddenException();
       let amount: Prisma.Decimal;
       if ("instalmentId" in target) {
         const row = await tx.purchaseInstalment.findFirst({
-          where: { id: target.instalmentId, purchase: { reservation: { userId } } },
+            where: { id: target.instalmentId, purchase: { userId } },
           include: { purchase: true },
         });
         if (!row) throw new NotFoundException("Instalment not found.");
@@ -150,7 +155,7 @@ export class BuyerPaymentService {
         if (row.status !== "PENDING")
           throw new ConflictException("This checkout is closed. Refresh your record.");
         if (row.authorizationUrl) return { authorizationUrl: row.authorizationUrl };
-        const authorizationUrl = await this.paystack.initialize(
+        const authorizationUrl = await this.flutterwave.initialize(
           intent.email,
           Number(row.amountKobo),
           row.reference,
@@ -174,15 +179,16 @@ export class BuyerPaymentService {
       if (!userId) return null;
       throw new NotFoundException("Payment not found.");
     }
-    if (row.status === "SUCCESS" || row.status === "REVIEW_REQUIRED") return present(row);
-    const result = await this.paystack.verify(reference);
+    if (row.manualReference || row.status === "SUCCESS" || row.status === "REVIEW_REQUIRED") return present(row);
+    const result = await this.flutterwave.verify(reference, row.user.email, row.amountKobo);
     if (
       result.reference !== reference ||
       !Number.isSafeInteger(result.amount) ||
       BigInt(result.amount) !== row.amountKobo ||
       result.currency !== "NGN" ||
-      result.domain !== "test" ||
-      result.customer?.email?.toLowerCase() !== row.user.email.toLowerCase()
+      result.domain !== config.FLW_MODE ||
+      (config.FLW_MODE === "live" &&
+        result.customer?.email?.toLowerCase() !== row.user.email.toLowerCase())
     )
       throw new BadRequestException("Payment details do not match the checkout.");
     return this.write(async (tx) => {
@@ -200,7 +206,7 @@ export class BuyerPaymentService {
         );
       }
       if (result.id == null || !result.paid_at || !Number.isFinite(Date.parse(result.paid_at)))
-        throw new BadRequestException("Paystack has not returned a confirmed payment date.");
+      throw new BadRequestException("Flutterwave has not returned a confirmed payment date.");
       const receivedAt = new Date(result.paid_at);
       const request = current.coRequest;
       const amount = new Prisma.Decimal(current.amountKobo.toString()).div(100);

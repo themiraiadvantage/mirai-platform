@@ -1,6 +1,5 @@
 "use client";
 import { BuyerPersonalDetails } from "./BuyerPersonalDetails";
-import { ReservationRecords } from "./ReservationRecords";
 import { CoOwnershipRecords } from "./CoOwnershipRecords";
 import { post, usePropertyResource, type CoSummary } from "@/lib/property-api";
 import Link from "next/link";
@@ -11,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/mirai/primitives";
-import type { ReservationPage } from "@/lib/reservation-api";
 import { downloadDocument } from "@/lib/document-api";
 import { reservationDate } from "@/lib/reservation-api";
 
@@ -27,25 +25,18 @@ export function Payments() {
       <p className="eyebrow">A record for every naira</p>
       <h1 className="page-title">Payments & receipts</h1>
       <p className="page-subtitle">
-        Track annual access, purchase instalments and contributions, and download your receipts.
+        Track annual access, land purchases and contributions, and download your receipts.
       </p>
       <AnnualAccessStatus />
       <CataloguePaymentRecords />
       <BuyerPaymentRecords />
       <CoOwnershipRecords />
-      <details className="mt-6">
-        <summary className="cursor-pointer text-sm font-medium">
-          Earlier reservation payments
-        </summary>
-        <ReservationRecords payments />
-      </details>
     </>
   );
 }
 
 export function Documents() {
   const coSummary = usePropertyResource<CoSummary>("/co-ownership/summary");
-  const reservations = usePropertyResource<ReservationPage>("/reservations?status=ACTIVE");
   const [documentCursor, setDocumentCursor] = useState("");
   const assigned = usePropertyResource<{
     items: {
@@ -126,38 +117,12 @@ export function Documents() {
           </div>
         </section>
       )}
-      {!!reservations.data?.items.length && (
-        <section className="surface mt-7 p-6">
-          <h2 className="text-2xl">Reserved plot documents</h2>
-          <p className="mt-3 text-sm text-slate-700">
-            Open the listing documents for your reserved plots. Ownership and allocation documents
-            follow the purchase process.
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {reservations.data.items.map((row) => (
-              <article key={row.id} className="rounded-xl border p-5">
-                <p className="font-mono text-sm text-amber-800">{row.plot.code}</p>
-                <h3 className="mt-2 text-lg font-semibold">{row.plot.title}</h3>
-                <Button className="mt-4" variant="outline" asChild>
-                  <Link href={`/dashboard/explore/${row.plot.code}#listing-documents`}>
-                    <FileText size={16} />
-                    Open listing documents
-                  </Link>
-                </Button>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
       <div className="mt-8 space-y-5">
         {!assigned.loading &&
           !assigned.error &&
-          !reservations.loading &&
-          !reservations.error &&
           !coSummary.loading &&
           !coSummary.error &&
           !coSummary.data?.allocated &&
-          !reservations.data?.total &&
           !assigned.data?.total && (
             <EmptyState
               title="Documents shared with your account will appear here."

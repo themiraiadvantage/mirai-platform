@@ -23,8 +23,8 @@ export default function Page() {
                 "Read the boundary map, survey beacons, documents and site findings before committing.",
               ],
               [
-                "Annual access",
-                "Pay ₦30,000 once for 12 months of access to all plots and their listing details.",
+                "Mirai Pass",
+                "Pay ₦30,000 over 12 months. Access begins when the first installment is confirmed.",
               ],
               [
                 "Verify",
@@ -32,11 +32,11 @@ export default function Page() {
               ],
               [
                 "Pay",
-                "Agree an eligible plan with MIRAI. Open the purchase schedule in Land Library and pay through Paystack.",
+                "Agree a plan with MIRAI. Submit each transfer reference from your Land Voucher for staff confirmation.",
               ],
               [
                 "Track",
-                "Use your Land Library for balances, due dates, documents, progress and alerts.",
+                "Use your Land Voucher for balances, due dates, documents, progress and alerts.",
               ],
               [
                 "Complete",
@@ -64,7 +64,7 @@ export default function Page() {
           </p>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
             Review the access terms before paying. Keep the payment reference and contact support
-            about cancellations, missed payments or disputes. Checkout uses Paystack in test mode.
+            about cancellations, missed payments or disputes. Payments require manual confirmation.
             Allocation documents are shared by MIRAI.
           </p>
         </section>
@@ -83,15 +83,15 @@ export default function Page() {
           </p>
         </section>
         <section className="surface p-6">
-          <h2 className="text-2xl">Co-ownership & your records</h2>
+          <h2 className="text-2xl">Fractional Ownership & your records</h2>
           <p className="mt-4 text-sm leading-7 text-muted-foreground">
-            Review the terms and your partner agreement in Co-ownership. After both buyers accept,
-            you can pay your outstanding contribution through Paystack. Your confirmed contributions
+            Review the terms and your partner agreement in Fractional Ownership. After both buyers accept,
+            you can submit your transfer reference for confirmation. Your confirmed contributions
             and allocation documents appear in your account.
           </p>
           <div className="mt-5 flex flex-wrap gap-4 text-sm">
             <Link className="underline" href="/dashboard/co-own">
-              View co-ownership
+              View Fractional Ownership
             </Link>
             <Link className="underline" href="/dashboard/profile">
               Open profile

@@ -1,7 +1,8 @@
 export type BuyerPayment = {
   id: string;
   buyer?: { id: string; name: string; email: string };
-  purpose: "Instalment" | "Co-ownership contribution";
+  purpose: "Instalment" | "Fractional Ownership contribution" | "Fencing & tagging" | "Mirai Pass";
+  manualReference?: string | null;
   plot: { code: string; title: string };
   reference: string;
   amount: number;
@@ -13,8 +14,8 @@ export type BuyerPayment = {
 
 export type Purchase = {
   id: string;
-  reservationId: string;
-  plan: "Outright" | "3mo" | "6mo";
+  reservationId?: string;
+  plan: "Outright" | "3mo" | "6mo" | "12mo" | "Pending";
   plot: BuyerPayment["plot"] & { location: string; state: string };
   stage: "Payment" | "Documentation" | "Complete";
   allocatedAt: string | null;
@@ -42,6 +43,6 @@ export type PurchasePage = {
   nextCursor: string | null;
 };
 
-export const purchasePlans = { Outright: "Outright", "3mo": "3 months", "6mo": "6 months" };
+export const purchasePlans = { Outright: "Outright", "3mo": "3 months", "6mo": "6 months", "12mo": "12 months", Pending: "Awaiting schedule" };
 export const instalmentDate = (date: string) =>
   new Date(date).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "medium" });

@@ -438,7 +438,7 @@ function DocumentEditor({
                 ))}
             </select>
             <p className="mt-2 text-xs text-slate-700">
-              Only buyers with an active reservation or co-ownership record for this plot are
+            Only buyers with a land purchase or Fractional Ownership record for this plot are
               eligible.
             </p>
             {buyers.error && (

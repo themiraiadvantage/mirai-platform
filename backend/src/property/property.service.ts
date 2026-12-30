@@ -142,10 +142,12 @@ export class PropertyService {
   async plot(code: string, admin = false) {
     const p = await this.db.propertyPlot.findFirst({
       where: { code, ...(!admin ? { publication: "Published" } : {}) },
-      include: plotInclude,
+      include: { ...plotInclude, pass: true },
     });
     if (!p) throw new NotFoundException("Plot not found.");
-    return this.visiblePlot(p, admin);
+    const view = this.visiblePlot(p, admin);
+    if (!admin && view.pass && !view.pass.published) return { ...view, pass: null };
+    return view;
   }
   async siteChecks(query: Page) {
     const where: Prisma.PropertyPlotWhereInput = {
@@ -219,6 +221,95 @@ export class PropertyService {
       return saved;
     });
   }
+  async miraiPassList(query: Page) {
+    const where: Prisma.PropertyPlotWhereInput = {
+      ...(query.q
+        ? {
+            OR: ["code", "title", "location", "state"].map((field) => ({
+              [field]: { contains: query.q, mode: "insensitive" },
+            })),
+          }
+        : {}),
+      ...(query.status === "Published"
+        ? { pass: { is: { published: true } } }
+        : query.status === "Draft"
+          ? { pass: { is: { published: false } } }
+          : query.status === "Not started"
+            ? { pass: { is: null } }
+            : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.propertyPlot.findMany({
+        where,
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          location: true,
+          state: true,
+          publication: true,
+          pass: true,
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 31,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      }),
+      this.db.propertyPlot.count({ where }),
+    ]);
+    return { items: rows.slice(0, 30), total, nextCursor: rows.length > 30 ? rows[29].id : null };
+  }
+  async saveMiraiPass(actorId: string, id: string, input: unknown) {
+    const data = v.parse(v.miraiPassInput, input);
+    return this.write(actorId, "mirai-pass", async (tx) => {
+      const plot = await tx.propertyPlot.findUnique({
+        where: { id },
+        select: { id: true, code: true },
+      });
+      if (!plot) throw new NotFoundException("Plot not found.");
+      if (data.published) {
+        const missing = [
+          ["report number", data.reportNo],
+          ["report date", data.reportDate],
+          ["surveyor", data.surveyor],
+          ["size", data.size],
+          ["reference coordinate", data.coordinate],
+          ["overall summary", data.summary],
+        ]
+          .filter(([, value]) => !value)
+          .map(([label]) => label);
+        if (missing.length)
+          throw new BadRequestException(`Add the ${missing.join(", ")} before publishing.`);
+        if (!data.findings.length)
+          throw new BadRequestException("Add at least one finding before publishing.");
+      }
+      const existing = await tx.miraiPass.findUnique({ where: { plotId: id } });
+      if (existing && data.version && data.version !== existing.version)
+        throw new ConflictException("This pass changed. Reopen it before saving.");
+      const { version: _version, ...values } = data;
+      const payload = {
+        ...values,
+        suitability: values.suitability as Prisma.InputJsonValue,
+        findings: values.findings as Prisma.InputJsonValue,
+        beforePayment: values.beforePayment as Prisma.InputJsonValue,
+      };
+      const pass = existing
+        ? await tx.miraiPass.update({
+            where: { plotId: id },
+            data: { ...payload, version: { increment: 1 } },
+          })
+        : await tx.miraiPass.create({ data: { ...payload, plotId: id, authorId: actorId } });
+      await this.event(
+        tx,
+        actorId,
+        "PLOTS",
+        existing ? "MIRAI Pass updated" : "MIRAI Pass created",
+        id,
+        plot.code,
+        `${data.reportNo} · ${data.published ? "Published" : "Draft"}`,
+      );
+      return pass;
+    });
+  }
   async savePlot(actorId: string, input: unknown, id?: string) {
     const data = v.parse(v.plotInput, input);
     return this.write(actorId, "plots", async (tx) => {
@@ -232,18 +323,10 @@ export class PropertyService {
         previous &&
         (data.availability !== previous.availability ||
           data.publication !== previous.publication) &&
-        (await tx.plotReservation.count({
-          where: {
-            plotId: previous.id,
-            OR: [
-              { status: "ACTIVE" },
-              { status: "PENDING", checkoutExpiresAt: { gt: new Date() } },
-            ],
-          },
-        }))
+        (await tx.plotPurchase.count({ where: { plotId: previous.id, allocatedAt: null } }))
       )
         throw new ConflictException(
-          "This plot has a reservation or an open checkout. Resolve it before changing availability or publication.",
+          "This plot has a purchase in progress. Complete it before changing availability or publication.",
         );
       const duplicate = await tx.propertyPlot.findFirst({
         where: { code: data.code, ...(id ? { id: { not: id } } : {}) },
@@ -653,18 +736,10 @@ export class PropertyService {
         );
       const p = requests[0].plot;
       if (
-        await tx.plotReservation.count({
-          where: {
-            plotId: p.id,
-            OR: [
-              { status: "ACTIVE" },
-              { status: "PENDING", checkoutExpiresAt: { gt: new Date() } },
-            ],
-          },
-        })
+        await tx.plotPurchase.count({ where: { plotId: p.id } })
       )
         throw new ConflictException(
-          "This plot already has a reservation or an open reservation checkout.",
+          "This plot already has a land purchase.",
         );
       if (
         (await tx.user.count({
@@ -835,7 +910,7 @@ export class PropertyService {
     const data = v.parse(v.contributionInput, input);
     if (data.reference.startsWith("MIRAI-BUY-"))
       throw new BadRequestException(
-        "Paystack contributions are recorded through payment verification.",
+"Flutterwave contributions are recorded through payment verification.",
       );
     return this.write(actorId, "co-ownership", async (tx) => {
       if (new Date(data.receivedAt).getTime() > Date.now())

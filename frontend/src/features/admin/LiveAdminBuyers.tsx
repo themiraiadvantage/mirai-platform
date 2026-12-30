@@ -34,7 +34,7 @@ export function LiveAdminBuyers() {
     <>
       <PageHead
         title="Buyers & ownership"
-        description="Customer accounts, reserved plots and ownership records, together in one place."
+        description="Customer accounts, land purchases and ownership records, together in one place."
         action={
           <Button variant="outline" onClick={r.refresh}>
             <RefreshCw size={16} />
@@ -46,7 +46,7 @@ export function LiveAdminBuyers() {
         {[
           ["Registered customers", r.data?.stats.registered],
           ["Email verified", r.data?.stats.verified],
-          ["With reservations", r.data?.stats.reserved],
+        ["With purchases", r.data?.stats.reserved],
           ["Allocated owners", r.data?.stats.allocated],
         ].map(([label, value]) => (
           <div key={label} className="admin-stat">
@@ -75,8 +75,8 @@ export function LiveAdminBuyers() {
           <option value="">All customers</option>
           <option value="verified">Email verified</option>
           <option value="unverified">Email not verified</option>
-          <option value="reserved">With reservations</option>
-          <option value="co-ownership">Co-ownership</option>
+            <option value="reserved">With purchases</option>
+          <option value="co-ownership">Fractional Ownership</option>
           <option value="allocated">Allocated owners</option>
         </select>
         <span className="admin-record-count">{r.data?.total ?? 0} customers</span>
@@ -95,8 +95,8 @@ export function LiveAdminBuyers() {
             <thead>
               <tr>
                 <th>Customer</th>
-                <th>Reservations</th>
-                <th>Co-ownership</th>
+                  <th>Purchases</th>
+                <th>Fractional Ownership</th>
                 {r.data?.access.payments && <th>Confirmed payments</th>}
                 <th>Joined</th>
                 <th>
@@ -128,7 +128,7 @@ export function LiveAdminBuyers() {
                   </td>
                   <td>
                     <strong>{b.activeReservations}</strong>
-                    <small>Active reservations</small>
+                        <small>Land purchases</small>
                   </td>
                   <td>
                     <strong>{b.partnerships}</strong>
@@ -196,11 +196,11 @@ function BuyerView({ id, close, changed }: { id: string; close: () => void; chan
   const b = r.data;
   const tabs: ["overview" | BuyerSection, string][] = [
     ["overview", "Overview"],
-    ...(b?.access.reservations ? [["reservations", "Reservations"] as [BuyerSection, string]] : []),
-    ...(b?.access.coOwnership ? [["co-ownership", "Co-ownership"] as [BuyerSection, string]] : []),
+          ...(b?.access.purchases ? [["purchases", "Purchases"] as [BuyerSection, string]] : []),
+    ...(b?.access.coOwnership ? [["co-ownership", "Fractional Ownership"] as [BuyerSection, string]] : []),
     ...(b?.access.payments
       ? [
-          ["payments", "Reservation fees"] as [BuyerSection, string],
+          ["payments", "Historical payments"] as [BuyerSection, string],
           ["contributions", "Contributions"] as [BuyerSection, string],
         ]
       : []),
@@ -274,7 +274,7 @@ function BuyerView({ id, close, changed }: { id: string; close: () => void; chan
                 </dl>
                 <div className="mt-5 grid gap-3 sm:grid-cols-3">
                   {[
-                    ["Active reservations", b.activeReservations],
+          ["Land purchases", b.activeReservations],
                     ["Partnerships", b.partnerships],
                     ["Allocated portions", b.allocations],
                   ].map(([label, value]) => (
@@ -287,8 +287,8 @@ function BuyerView({ id, close, changed }: { id: string; close: () => void; chan
                 {b.access.payments && (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     {[
-                      ["Reservation fees paid", b.confirmedFees],
-                      ["Co-ownership contributions", b.confirmedContributions],
+          ["Historical fees paid", b.confirmedFees],
+                      ["Fractional Ownership contributions", b.confirmedContributions],
                     ].map(([label, value]) => (
                       <div key={label} className="rounded-xl border p-4">
                         <p className="text-xs text-slate-600">{label}</p>
@@ -423,7 +423,7 @@ function BuyerRecords({
     SUCCESS: "Confirmed",
     FAILED: "Unsuccessful",
     EXPIRED: "Expired",
-    ACTIVE: section === "co-ownership" ? "Contributing" : "Reserved",
+    ACTIVE: section === "co-ownership" ? "Contributing" : "In progress",
     REVIEW_REQUIRED: "Needs attention",
     WAITING: "Waiting for a partner",
     PROPOSED: "Agreement proposed",

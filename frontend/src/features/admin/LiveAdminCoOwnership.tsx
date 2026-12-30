@@ -110,7 +110,7 @@ export function LiveAdminCoOwnership() {
   return (
     <>
       <PageHead
-        title="Co-ownership"
+        title="Fractional Ownership"
         description="Review buyer requests, propose partners and track accepted agreements through allocation."
         action={
           <>
@@ -131,7 +131,7 @@ export function LiveAdminCoOwnership() {
           </>
         }
       />
-      <Panel title={policy.data ? "Current terms" : "Co-ownership terms"}>
+      <Panel title={policy.data ? "Current terms" : "Fractional Ownership terms"}>
         <div className="admin-panel-body">
           {policy.error ? (
             <p role="alert">{policy.error}</p>
@@ -143,7 +143,7 @@ export function LiveAdminCoOwnership() {
               <p className="mt-4 whitespace-pre-wrap leading-7">{policy.data.body}</p>
             </details>
           ) : (
-            <p>The Super Admin must publish terms before buyers can request co-ownership.</p>
+            <p>The Super Admin must publish terms before buyers can request Fractional Ownership.</p>
           )}
           <p className="mt-3 text-sm text-slate-600">
             Each request retains its accepted terms and price. Contributions are entered only after
@@ -279,7 +279,7 @@ export function LiveAdminCoOwnership() {
           <DialogHeader>
             <DialogTitle>
               {modal === "policy"
-                ? "Publish co-ownership terms"
+                ? "Publish Fractional Ownership terms"
                 : modal === "propose"
                   ? "Propose a partner match"
                   : modal === "contribution"

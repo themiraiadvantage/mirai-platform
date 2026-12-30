@@ -70,7 +70,7 @@ const sections: PolicySection[] = [
         </p>
         <p>
           The buyer workspace records annual access, purchase schedules, payment confirmations,
-          shared documents, and co-ownership agreements with your account.
+          shared documents, and Fractional Ownership agreements with your account.
         </p>
         <p>
           The website does not currently offer live online land transactions. A displayed plot,
@@ -111,14 +111,13 @@ const sections: PolicySection[] = [
     content: (
       <>
         <p>
-          No payment is due simply for creating an account. Online checkout uses Paystack in test
-          mode. Example prices, fees, instalment plans, renewal charges, cancellation windows, and
-          refund calculations on the website illustrate the proposed experience; they are not an
-          executed purchase or finance agreement.
+          No payment is due simply for creating an account. Mirai Pass and purchase schedules
+          show the applicable installments. Customers pay manually and staff confirm receipt.
+          A schedule does not itself execute a purchase or finance agreement.
         </p>
         <p>
           If a live paid service or property transaction is introduced, the applicable price,
-          charges, payment schedule, reservation period, cancellation conditions, and refund process
+          charges, payment schedule, cancellation conditions, and refund process
           must be disclosed before you commit. A real transaction requires its own applicable
           written terms and confirmed payment instructions. These website terms do not themselves
           transfer land.
@@ -137,10 +136,10 @@ const sections: PolicySection[] = [
   },
   {
     id: "co-ownership",
-    title: "Co-ownership and partner matching",
+    title: "Fractional Ownership and partner matching",
     content: (
       <p>
-        Matching preferences and co-ownership illustrations do not form a partnership, promise a
+        Matching preferences and Fractional Ownership illustrations do not form a partnership, promise a
         match, or create a shared ownership interest. A real shared purchase requires a separate
         written agreement covering the parties, ownership shares, contributions, responsibilities,
         allocation, exit, and dispute arrangements, with the appropriate professional checks. The
@@ -307,7 +306,7 @@ export default function Page() {
       introduction="Clear expectations for using MIRAI, managing your account, and understanding the information you see before taking your next step."
       summary={[
         "You must be 18 or older, provide accurate account details, and keep your credentials private.",
-        "Buyer records are stored with your account. Online checkout runs in Paystack test mode.",
+"Buyer records are stored with your account. Online checkout runs through Flutterwave.",
         "Creating an account does not reserve land, transfer ownership, or replace a separate property agreement. Your mandatory legal rights remain protected.",
       ]}
       sections={sections}

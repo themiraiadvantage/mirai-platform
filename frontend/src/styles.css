@@ -2,6 +2,41 @@
 @source "../src";
 @import "tw-animate-css";
 
+.estate-hero::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  right: 0;
+  top: 22px;
+  width: 100%;
+  height: 270px;
+  background: url("/brand/terrain-lines.svg") center / 100% 100% no-repeat;
+  opacity: 0.48;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+.estate-hero::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  bottom: 0;
+  width: min(720px, 62%);
+  height: 220px;
+  background: url("/brand/terrain-lines.svg") center / contain no-repeat;
+  opacity: 0.34;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 87%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 87%, transparent 100%);
+}
+.estate-hero-copy,
+.estate-hero-note {
+  position: relative;
+  z-index: 1;
+}
+.land-timeline { border-left: 3px solid #e77b32; }
 @theme inline {
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
@@ -390,6 +425,38 @@ svg.lucide {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .faq-hero {
+    min-height: 520px;
+    margin: 0 10px;
+    padding: 62px 25px 115px;
+  }
+  .faq-hero h1 {
+    font-size: 43px;
+  }
+  .faq-hero-copy > p:not(.estate-eyebrow) {
+    font-size: 13px;
+  }
+  .faq-hero-note {
+    left: 25px;
+    right: auto;
+    bottom: 34px;
+  }
+  .faq-content {
+    display: block;
+    padding: 70px 24px 90px;
+  }
+  .faq-intro {
+    position: static;
+  }
+  .faq-answer-column {
+    margin-top: 48px;
+  }
+  .faq-category + .faq-category {
+    margin-top: 42px;
   }
 }
 
@@ -1505,6 +1572,19 @@ svg.lucide {
 }
 
 /* Marine sections break up the lighter home page sections. */
+.offerings-section { padding-top: 4rem; padding-bottom: 4rem; }
+.offerings-section > h2 { font-size: clamp(2rem, 4vw, 3.5rem); color: #092532; }
+.offerings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 2rem; }
+.offering-card { overflow: hidden; border: 1px solid #e0e6e7; border-radius: 1.25rem; background: #fff; padding: 1.25rem; }
+.offering-art { min-height: 150px; border-radius: .8rem; background-image: url('/brand/terrain-lines.svg'); background-size: cover; color: #af4b18; display: grid; place-items: center; }
+.land-art { background-color: #fae4ce; }
+.intelligence-art { background-color: #dceee9; color: #196456; }
+.offering-illustration { width: min(240px, 75%); height: 125px; }
+.offering-card h3 { margin-top: 1rem; font-size: 1.5rem; font-weight: 650; color: #092532; }
+.offering-card p { margin-top: .4rem; color: #405563; }
+.offering-card a { display: inline-block; margin-top: 1rem; font-weight: 650; color: #a44312; }
+@media (max-width: 640px) { .offerings-grid { grid-template-columns: 1fr; } }
+
 .landing-page .estate-confidence {
   max-width: none;
   scroll-margin-top: 80px;
@@ -1573,6 +1653,117 @@ svg.lucide {
 .landing-page .estate-payments .estate-plan-featured a:focus-visible {
   outline-color: #00101a;
 }
+
+/* A quiet terrain-line thread carries the land motif through the full landing page. */
+.landing-page .estate-clarity,
+.landing-page .estate-confidence,
+.landing-page .estate-process,
+.landing-page .estate-catalogue,
+.landing-page .estate-payments,
+.landing-page .estate-faq,
+.landing-page .estate-invitation {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.landing-page .estate-clarity::after,
+.landing-page .estate-process::after,
+.landing-page .estate-catalogue::after,
+.landing-page .estate-faq::after,
+.landing-page .estate-confidence::before,
+.landing-page .estate-confidence::after,
+.landing-page .estate-payments::before,
+.landing-page .estate-payments::after,
+.landing-page .estate-invitation::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: url("/brand/terrain-lines.svg") center / contain no-repeat;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 87%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 87%, transparent 100%);
+}
+
+.landing-page .estate-clarity::after,
+.landing-page .estate-process::after,
+.landing-page .estate-catalogue::after,
+.landing-page .estate-faq::after {
+  width: min(520px, 55vw);
+  height: 220px;
+  right: -90px;
+  bottom: -75px;
+  opacity: 0.08;
+}
+
+.landing-page .estate-confidence::before,
+.landing-page .estate-payments::before {
+  width: min(680px, 58vw);
+  height: 280px;
+  left: -120px;
+  top: -80px;
+  opacity: 0.27;
+  transform: rotate(180deg);
+}
+
+.landing-page .estate-confidence::after,
+.landing-page .estate-payments::after {
+  width: min(560px, 52vw);
+  height: 240px;
+  right: -100px;
+  bottom: -70px;
+  opacity: 0.22;
+}
+
+.landing-page .estate-clarity > *,
+.landing-page .estate-confidence > *,
+.landing-page .estate-process > *,
+.landing-page .estate-catalogue > *,
+.landing-page .estate-payments > *,
+.landing-page .estate-faq > *,
+.landing-page .estate-invitation > .estate-section {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-page .estate-invitation::after {
+  width: min(700px, 65vw);
+  height: 300px;
+  right: -125px;
+  top: 50%;
+  opacity: 0.3;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 767px) {
+  .estate-hero::after {
+    top: 44px;
+    height: 190px;
+    opacity: 0.3;
+  }
+  .landing-page .estate-clarity::after,
+  .landing-page .estate-process::after,
+  .landing-page .estate-catalogue::after,
+  .landing-page .estate-faq::after {
+    width: 420px;
+    right: -180px;
+    opacity: 0.06;
+  }
+  .landing-page .estate-confidence::before,
+  .landing-page .estate-payments::before {
+    width: 520px;
+    left: -210px;
+    opacity: 0.2;
+  }
+  .landing-page .estate-confidence::after,
+  .landing-page .estate-payments::after,
+  .landing-page .estate-invitation::after {
+    width: 460px;
+    right: -220px;
+    opacity: 0.16;
+  }
+}
+
 @media (max-width: 767px) {
   .landing-page .estate-confidence {
     padding-inline: 24px;
@@ -1586,6 +1777,25 @@ svg.lucide {
   grid-template-columns: 1fr 1fr;
   margin: 0 20px;
   min-height: 610px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.process-hero::before {
+  content: "";
+  position: absolute;
+  width: min(680px, 62vw);
+  height: 280px;
+  left: 35%;
+  bottom: -115px;
+  background: url("/brand/terrain-lines.svg") center / contain no-repeat;
+  opacity: .2;
+  pointer-events: none;
+  z-index: 0;
+}
+.process-hero > * {
+  position: relative;
+  z-index: 1;
 }
 .process-hero-copy {
   padding: 85px 60px 60px max(40px, calc((100vw - 1200px) / 2 - 20px));
@@ -1704,6 +1914,220 @@ svg.lucide {
 }
 .process-page section[id] {
   scroll-margin-top: 80px;
+}
+
+/* Public FAQ: a quieter editorial layout with the terrain motif carried through. */
+.faq-page {
+  background: #fff;
+}
+.faq-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 470px;
+  margin: 0 20px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 78px max(40px, calc((100vw - 1200px) / 2));
+}
+.faq-hero::after {
+  content: "";
+  position: absolute;
+  width: min(720px, 62vw);
+  height: 310px;
+  right: -110px;
+  bottom: -115px;
+  background: url("/brand/terrain-lines.svg") center / contain no-repeat;
+  opacity: .28;
+  pointer-events: none;
+  z-index: -1;
+}
+.faq-hero-copy {
+  max-width: 690px;
+}
+.faq-hero-copy .estate-eyebrow {
+  color: var(--brand-gold);
+}
+.faq-hero h1 {
+  margin-top: 18px;
+  font-size: clamp(42px, 5vw, 70px);
+  line-height: 1.08;
+  letter-spacing: -.055em;
+}
+.faq-hero h1 span {
+  color: #edc28e;
+}
+.faq-hero-copy > p:not(.estate-eyebrow) {
+  max-width: 450px;
+  margin-top: 24px;
+  color: #c7d2da;
+  font-size: 15px;
+  line-height: 1.85;
+}
+.faq-hero-copy .estate-button {
+  margin-top: 30px;
+}
+.faq-hero-note {
+  position: absolute;
+  right: max(40px, calc((100vw - 1200px) / 2));
+  bottom: 52px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #c7d2da;
+  font-size: 12px;
+}
+.faq-note-mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 1px solid #df9f53;
+  border-radius: 50%;
+  color: #df9f53;
+  letter-spacing: .12em;
+}
+.faq-hero-note strong,
+.faq-hero-note span {
+  display: block;
+}
+.faq-hero-note strong {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+}
+.faq-hero-note span {
+  margin-top: 4px;
+}
+.faq-content {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(240px, .72fr) minmax(0, 1.28fr);
+  gap: clamp(48px, 8vw, 120px);
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 112px 40px 130px;
+}
+.faq-content::after {
+  content: "";
+  position: absolute;
+  width: 450px;
+  height: 220px;
+  right: -160px;
+  bottom: -85px;
+  background: url("/brand/terrain-lines.svg") center / contain no-repeat;
+  opacity: .08;
+  pointer-events: none;
+  z-index: -1;
+}
+.faq-intro {
+  align-self: start;
+  position: sticky;
+  top: 105px;
+}
+.faq-intro .estate-eyebrow {
+  color: #89551d;
+}
+.faq-intro h2 {
+  margin-top: 18px;
+  max-width: 330px;
+  font-size: clamp(30px, 3vw, 44px);
+  line-height: 1.12;
+  letter-spacing: -.045em;
+}
+.faq-intro .estate-lead {
+  max-width: 340px;
+}
+.faq-quick-links {
+  display: grid;
+  gap: 14px;
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 1px solid #e2e4de;
+}
+.faq-quick-links a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 34px;
+  color: #294352;
+  font-size: 13px;
+  transition: color .2s, transform .2s;
+}
+.faq-quick-links a svg {
+  color: #a76320;
+}
+.faq-quick-links a:hover {
+  color: #89551d;
+  transform: translateX(3px);
+}
+.faq-answer-column {
+  min-width: 0;
+}
+.faq-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 18px;
+  border: 1px solid #d6dedc;
+  border-radius: 3px;
+  background: #f8faf9;
+}
+.faq-search > svg {
+  flex: 0 0 auto;
+  color: #89551d;
+}
+.faq-search input {
+  height: 58px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.faq-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.faq-groups {
+  margin-top: 42px;
+}
+.faq-category + .faq-category {
+  margin-top: 52px;
+}
+.faq-category-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #dfe4e1;
+}
+.faq-category-heading span {
+  color: #a76320;
+  font-size: 12px;
+  letter-spacing: .12em;
+}
+.faq-category-heading h3 {
+  font-size: 23px;
+  letter-spacing: -.03em;
+}
+.faq-accordion {
+  padding-inline: 2px;
+}
+.faq-accordion [data-state] {
+  border-color: #e0e5e2;
+}
+.faq-accordion button {
+  min-height: 68px;
+  padding-inline: 4px;
+  font-size: 16px;
+}
+.faq-accordion [data-radix-accordion-content] {
+  max-width: 620px;
+  padding-right: 28px;
+  line-height: 1.8;
 }
 .landing-page .process-journey {
   background: #f7f5f0;

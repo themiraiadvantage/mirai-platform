@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { post, propertyNaira as naira, usePropertyResource } from "@/lib/property-api";
 import { instalmentDate, purchasePlans, type Purchase } from "@/lib/purchase-api";
-import type { Reservation } from "@/lib/reservation-api";
+import { LandProgressAdmin } from "@/features/dashboard/LandProgress";
 
 type PlanDetails = {
   record: Purchase | null;
@@ -13,8 +13,8 @@ type PlanDetails = {
   documents: { id: string; name: string }[];
 };
 
-export function AdminPurchase({ reservation }: { reservation: Reservation }) {
-  const path = `/admin/reservations/${reservation.id}/purchase`;
+export function AdminPurchase({ reservation }: { reservation: { id: string } }) {
+  const path = `/admin/purchases/${reservation.id}/schedule`;
   const details = usePropertyResource<PlanDetails>(path);
   const [plan, setPlan] = useState("");
   const [firstDue, setFirstDue] = useState("");
@@ -66,8 +66,7 @@ export function AdminPurchase({ reservation }: { reservation: Reservation }) {
           }}
         >
           <p className="text-sm text-muted-foreground">
-            Issue the plan agreed with the buyer. The schedule uses the prices saved with the
-            reservation.
+            Issue the agreed plan using the saved transaction prices and 18% markup.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm font-medium">
@@ -169,6 +168,7 @@ export function AdminPurchase({ reservation }: { reservation: Reservation }) {
           )}
         </>
       )}
+      <LandProgressAdmin purchaseId={reservation.id} />
     </section>
   );
 }

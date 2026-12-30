@@ -11,11 +11,13 @@ import { Prisma } from "../generated/prisma/client";
 import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { recordActivity } from "../activity/record-activity";
 import { parse } from "./property.validation";
+import { markupKobo, monthlySchedule, transactionTotalKobo } from "../payments/pricing";
 
 const include = {
   user: { select: { id: true, name: true, email: true } },
   plot: { select: { id: true, code: true, title: true, location: true } },
-} as const;
+  instalments: { orderBy: { number: "asc" as const }, include: { payments: { where: { status: { in: ["PENDING", "SUCCESS", "REVIEW_REQUIRED"] } }, orderBy: { createdAt: "desc" as const } } } },
+} satisfies Prisma.FencingRequestInclude;
 const pageInput = z.object({ cursor: z.string().uuid().optional() }).strict();
 const requestInput = z
   .object({
@@ -44,18 +46,21 @@ const actionInput = z.discriminatedUnion("action", [
 export function fencingQuote(amount: number) {
   const baseKobo = BigInt(Math.round(amount * 100));
   const bufferKobo = (baseKobo * 30n + 50n) / 100n;
-  return { baseKobo, bufferKobo, totalKobo: baseKobo + bufferKobo };
+  return { baseKobo, bufferKobo, totalKobo: transactionTotalKobo(baseKobo + bufferKobo) };
 }
 function present(
   row: Prisma.FencingRequestGetPayload<{ include: typeof include }>,
   admin: boolean,
 ) {
-  const { baseKobo, bufferKobo, totalKobo, user, ...record } = row;
+  const { baseKobo, bufferKobo, totalKobo, user, instalments, ...record } = row;
   return {
     ...record,
     base: baseKobo == null ? null : Number(baseKobo) / 100,
     buffer: bufferKobo == null ? null : Number(bufferKobo) / 100,
     total: totalKobo == null ? null : Number(totalKobo) / 100,
+    markup: baseKobo == null || bufferKobo == null || totalKobo == null ? null : Number(totalKobo - baseKobo - bufferKobo) / 100,
+    instalments: instalments.map((i) => ({ id: i.id, number: i.number, dueAt: i.dueAt, amount: Number(i.amountKobo) / 100,
+      status: i.payments[0]?.status ?? "OUTSTANDING" })),
     ...(admin ? { buyer: user } : {}),
   };
 }
@@ -80,7 +85,7 @@ export class FencingService {
   }
   private eligibleWhere(userId: string): Prisma.PropertyPlotWhereInput {
     return {
-      reservations: { some: { userId, status: "ACTIVE", purchase: { isNot: null } } },
+      landPurchases: { some: { userId } },
     };
   }
   async plots(userId: string) {
@@ -169,6 +174,10 @@ export class FencingService {
         patch = { ...fencingQuote(data.amount), scope: data.scope, status: "QUOTED" };
         action = "Quote ready for review";
       } else if (data.action === "accept" && !admin && row.status === "QUOTED") {
+        if (!row.totalKobo || row.totalKobo < 12n) throw new BadRequestException("Invalid quote total.");
+        await tx.fencingInstalment.createMany({
+          data: monthlySchedule(row.totalKobo, 12, new Date()).map((i) => ({ ...i, requestId: id })),
+        });
         patch = { status: "ACCEPTED", acceptedAt: new Date() };
         action = "Quote approved by buyer";
       } else if (

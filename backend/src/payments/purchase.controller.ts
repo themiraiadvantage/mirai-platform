@@ -31,12 +31,15 @@ export class PurchasesController {
 @UseGuards(AuthGuard, StaffGuard)
 export class AdminStartPurchaseController {
   constructor(private readonly purchases: PurchaseService) {}
+  @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
+    return this.purchases.adminList(req.auth.user.id, parse(pageInput, query).cursor);
+  }
   @Post() start(@Req() req: AuthRequest, @Body() body: unknown) {
     return this.purchases.start(req.auth.user.id, body);
   }
 }
 
-@Controller("admin/reservations/:id/purchase")
+@Controller("admin/purchases/:id/schedule")
 @UseGuards(AuthGuard, StaffGuard)
 export class AdminPurchaseController {
   constructor(private readonly purchases: PurchaseService) {}
@@ -65,9 +68,6 @@ export class BuyerPaymentsController {
   constructor(private readonly payments: BuyerPaymentService) {}
   @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
     return this.payments.list(req.auth.user.id, parse(pageInput, query).cursor);
-  }
-  @Post("checkout") checkout(@Req() req: AuthRequest, @Body() body: unknown) {
-    return this.payments.checkout(req.auth.user.id, body);
   }
   @Post("verify") verify(@Req() req: AuthRequest, @Body("reference") reference: unknown) {
     return this.payments.verify(req.auth.user.id, reference);

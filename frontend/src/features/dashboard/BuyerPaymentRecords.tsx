@@ -5,7 +5,7 @@ import { AdminPaymentTable, PaymentPagination } from "./AdminPaymentTable";
 import { Button } from "@/components/ui/button";
 import { useBuyerNotifications } from "@/components/mirai/BuyerNotifications";
 import { post, propertyNaira as naira, usePropertyResource } from "@/lib/property-api";
-import { checkoutUrl, reservationDate } from "@/lib/reservation-api";
+import { reservationDate } from "@/lib/reservation-api";
 import { downloadBuyerPaymentReceipt } from "@/lib/reservation-receipt";
 import type { BuyerPayment } from "@/lib/purchase-api";
 import { useSession } from "@/lib/session";
@@ -14,28 +14,29 @@ export function BuyerCheckoutButton({
   target,
   resume,
 }: {
-  target: { instalmentId: string } | { coRequestId: string };
+  target: { instalmentId: string } | { coRequestId: string } | { fencingInstalmentId: string } | { passInstalmentId: string };
   resume?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
-  async function checkout() {
+  const [open, setOpen] = useState(false);
+  const [reference, setReference] = useState("");
+  async function submit() {
     setBusy(true);
     try {
-      const { authorizationUrl } = await post<{ authorizationUrl: string }>(
-        "/buyer-payments/checkout",
-        target,
-      );
-      window.location.assign(checkoutUrl(authorizationUrl));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not open Paystack checkout.");
-      setBusy(false);
-    }
+      await post("/manual-payments", { target, reference });
+      toast.success("Payment submitted for staff confirmation");
+      setOpen(false); setReference("");
+      window.location.reload();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not record payment."); }
+    finally { setBusy(false); }
   }
-  return (
-    <Button disabled={busy} onClick={() => void checkout()}>
-      {busy ? "Opening Paystack…" : resume ? "Resume checkout" : "Pay with Paystack"}
-    </Button>
-  );
+  return open ? (
+    <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <input className="filter-select" aria-label="Transfer reference" placeholder="Transfer reference" required minLength={3} maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} />
+      <Button disabled={busy}>Submit reference</Button>
+      <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+    </form>
+  ) : <Button onClick={() => setOpen(true)}>{resume ? "Record transfer" : "Record payment"}</Button>;
 }
 
 const statusLabels = {
@@ -71,7 +72,15 @@ export function BuyerPaymentRecords({ admin = false }: { admin?: boolean }) {
   function actions(row: BuyerPayment) {
     return (
       <div className="flex flex-wrap gap-2">
-        {row.status === "PENDING" && (
+        {admin && row.manualReference && row.status === "PENDING" && (["confirm", "reject"] as const).map((decision) =>
+          <Button key={decision} variant="outline" disabled={!!busy} onClick={async () => {
+            setBusy(row.id);
+            try { await post(`/admin/manual-payments/${row.id}`, { decision }); rows.refresh(); }
+            catch (e) { toast.error(e instanceof Error ? e.message : "Could not review payment."); }
+            finally { setBusy(""); }
+          }}>{decision === "confirm" ? "Confirm" : "Reject"}</Button>
+        )}
+        {row.status === "PENDING" && !row.manualReference && (
           <Button variant="outline" disabled={!!busy} onClick={() => void verify(row)}>
             {busy === row.id ? "Checking…" : "Check payment"}
           </Button>
@@ -94,7 +103,7 @@ export function BuyerPaymentRecords({ admin = false }: { admin?: boolean }) {
   if (!admin && rows.data?.items.length === 0 && !cursor) return null;
   return (
     <section className="surface mt-7 p-5 sm:p-7">
-      <h2 className="text-xl font-semibold">Instalments and co-ownership payments</h2>
+      <h2 className="text-xl font-semibold">Manual and historical payments</h2>
       {rows.loading && (
         <p role="status" className="mt-3">
           Loading payments…
@@ -113,7 +122,7 @@ export function BuyerPaymentRecords({ admin = false }: { admin?: boolean }) {
       )}
       {admin ? (
         <AdminPaymentTable
-          caption="Instalments and co-ownership payments"
+          caption="Manual and historical payments"
           headings={["Buyer", "Purchase", "Payment", "Status", "Date", "Actions"]}
           rows={(rows.data?.items || []).map((row) => ({
             id: row.id,
@@ -148,7 +157,7 @@ export function BuyerPaymentRecords({ admin = false }: { admin?: boolean }) {
                   {statusLabels[row.status]} · {reservationDate(row.paidAt || row.createdAt)}
                 </p>
                 <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                  {row.reference}
+                    {row.manualReference || row.reference}
                 </p>
               </div>
               {actions(row)}

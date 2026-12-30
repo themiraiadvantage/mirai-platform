@@ -45,7 +45,7 @@ export function LiveAdminPlots({ catalogue = false }: { catalogue?: boolean }) {
     <>
       <PageHead
         title={catalogue ? "Published catalogue" : "Your plot portfolio"}
-        description="Manage listings, documents and co-ownership availability."
+        description="Manage listings, documents and Fractional Ownership availability."
         action={
           <Button asChild>
             <Link href="/admin/plots/new">Add plot</Link>
@@ -92,7 +92,7 @@ export function LiveAdminPlots({ catalogue = false }: { catalogue?: boolean }) {
                 <th>Land price</th>
                 <th>Availability</th>
                 <th>Publication</th>
-                <th>Co-ownership</th>
+                <th>Fractional Ownership</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -348,7 +348,7 @@ export function LivePlotEditor({ code }: { code: string }) {
     "Site checks",
     "Files",
     "Drone footage",
-    "Co-ownership",
+    "Fractional Ownership",
     "Publish",
   ];
   return (
@@ -672,7 +672,7 @@ export function LivePlotEditor({ code }: { code: string }) {
               )}
             </>
           )}
-          {tab === "Co-ownership" && (
+          {tab === "Fractional Ownership" && (
             <>
               <label className="flex items-center gap-3">
                 <input
@@ -680,12 +680,12 @@ export function LivePlotEditor({ code }: { code: string }) {
                   checked={plot.coEnabled}
                   onChange={(e) => change({ coEnabled: e.target.checked })}
                 />
-                Enable co-ownership for this plot
+                Enable Fractional Ownership for this plot
               </label>
               <p>
-                You can enable co-ownership and save its settings at any stage. Buyers can submit
+                You can enable Fractional Ownership and save its settings at any stage. Buyers can submit
                 requests once the plot is published, verified, available and at least 500 sqm, with
-                published co-ownership terms.
+                published Fractional Ownership terms.
               </p>
               <div className="admin-form-grid">
                 <Field label="Contribution period (months)" required={plot.coEnabled}>
@@ -739,7 +739,7 @@ export function LivePlotEditor({ code }: { code: string }) {
                       change({ availability: e.target.value as LivePlot["availability"] })
                     }
                   >
-                    {["Available", "Reserved", "Sold"].map((s) => (
+                {["Available", "In progress", "Sold"].map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>

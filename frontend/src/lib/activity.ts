@@ -17,8 +17,8 @@ export const activityCategories: Record<string, string> = {
   SETTINGS: "Workspace settings",
   ANNOUNCEMENTS: "Announcements",
   PLOTS: "Plots & listing files",
-  CO_OWNERSHIP: "Co-ownership",
-  PAYMENTS: "Payments & reservations",
+  CO_OWNERSHIP: "Fractional Ownership",
+  PAYMENTS: "Payments",
   DOCUMENTS: "Documents",
   BUYERS: "Buyers & ownership",
 };

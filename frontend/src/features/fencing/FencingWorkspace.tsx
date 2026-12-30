@@ -24,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { post, propertyNaira as naira, usePropertyResource } from "@/lib/property-api";
 import { reservationDate } from "@/lib/reservation-api";
 import { PaymentPagination } from "@/features/dashboard/AdminPaymentTable";
+import { BuyerCheckoutButton } from "@/features/dashboard/BuyerPaymentRecords";
+import { instalmentDate } from "@/lib/purchase-api";
 
 import styles from "./fencing.module.css";
 
@@ -40,6 +42,8 @@ export type FencingRequest = {
   base: number | null;
   buffer: number | null;
   total: number | null;
+  markup?: number | null;
+  instalments?: { id: string; number: number; amount: number; dueAt: string; status: string }[];
   version: number;
   createdAt: string;
   acceptedAt: string | null;
@@ -363,8 +367,8 @@ function RequestRecord({
         <>
           <div className={styles.quote}>
             {[
-              ["Base quote", row.base],
-              ["30% buffer", row.buffer],
+              ["Fencing and tagging cost (includes 30%)", (row.base ?? 0) + (row.buffer ?? 0)],
+              ["Transaction markup (18%)", row.markup],
               ["Total quote", row.total],
             ].map(([label, value]) => (
               <div key={String(label)}>
@@ -382,6 +386,13 @@ function RequestRecord({
           <p className="text-xs text-muted-foreground">
             Approving a quote does not charge your account or record a payment.
           </p>
+          {!!row.instalments?.length && <section>
+            <h4 className="font-semibold">12 monthly installments</h4>
+            <ul className="divide-y">{row.instalments.map((i) => <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+              <span>{i.number}. {instalmentDate(i.dueAt)} · {naira(i.amount)}</span>
+              {!admin && i.status === "OUTSTANDING" ? <BuyerCheckoutButton target={{ fencingInstalmentId: i.id }} /> : <span>{i.status}</span>}
+            </li>)}</ul>
+          </section>}
         </>
       )}
       {admin && ["REQUESTED", "QUOTED"].includes(row.status) && (
@@ -408,8 +419,8 @@ function RequestRecord({
           </label>
           {Number(amount) > 0 && (
             <p className={styles.quotePreview}>
-              30% buffer: {naira(buffer)} · Buyer total:{" "}
-              <strong className="text-foreground">{naira(Number(amount) + buffer)}</strong>
+              Fencing allowance: {naira(buffer)} · Total including 18% markup:{" "}
+              <strong className="text-foreground">{naira((Number(amount) + buffer) * 1.18)}</strong>
             </p>
           )}
           <label className="block text-sm font-medium">

@@ -52,12 +52,12 @@ export class AdminPaymentsController {
     return this.service.verify(req.auth.user.id, reference, true);
   }
 }
-@Controller("payments/paystack")
-export class PaystackWebhookController {
+@Controller("payments/flutterwave")
+export class FlutterwaveWebhookController {
   constructor(private readonly service: ReservationService) {}
   @Post("webhook") @HttpCode(200) webhook(
     @Req() req: RawBodyRequest<Request>,
-    @Headers("x-paystack-signature") signature: unknown,
+    @Headers("verif-hash") signature: unknown,
     @Body() body: unknown,
   ) {
     return this.service.webhook(req.rawBody, signature, body);

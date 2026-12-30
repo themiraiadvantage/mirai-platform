@@ -6,8 +6,6 @@ import { EmptyState } from "@/components/mirai/primitives";
 import { Button } from "@/components/ui/button";
 import { CoOwnershipRecords } from "./CoOwnershipRecords";
 import { propertyNaira as naira, usePropertyResource, type CoSummary } from "@/lib/property-api";
-import type { ReservationPage } from "@/lib/reservation-api";
-import { ReservationSummary } from "./ReservationRecords";
 
 import { instalmentDate, type PurchasePage } from "@/lib/purchase-api";
 import { PurchaseCards } from "./PurchaseCards";
@@ -19,12 +17,11 @@ const ownershipSteps = [
   { title: "Review the plot", detail: "Check the site findings and listing documents." },
   { title: "Track payments", detail: "Follow your balance and any instalments." },
   { title: "Complete paperwork", detail: "Review and submit the required documents." },
-  { title: "Receive allocation", detail: "Find your final records in Land Library." },
+  { title: "Receive allocation", detail: "Find your final records in Land Voucher." },
 ];
 
 export default function Overview() {
   const coSummary = usePropertyResource<CoSummary>("/co-ownership/summary");
-  const reservations = usePropertyResource<ReservationPage>("/reservations");
   const accessPayments = usePropertyResource<CataloguePaymentPage>("/catalogue-access/payments");
   const session = useSession();
   const purchases = usePropertyResource<PurchasePage>("/purchases");
@@ -39,21 +36,17 @@ export default function Overview() {
     !ownedCount &&
     !purchases.loading &&
     !purchases.error &&
-    !reservations.loading &&
-    !reservations.error &&
-    !reservations.data?.total &&
     !coSummary.loading &&
     !coSummary.error &&
     !coSummary.data?.active &&
     !coSummary.data?.allocated;
-  const reservationItems = reservations.data?.items.filter((row) => !row.purchaseId) || [];
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
           <div className="mb-3 text-xs font-medium uppercase tracking-[.2em] text-gold">
             {session?.role === "partner"
-              ? "Your co-ownership workspace"
+              ? "Your Fractional Ownership workspace"
               : session?.role === "developer"
                 ? "Your developer workspace"
                 : "Your ownership workspace"}
@@ -87,8 +80,7 @@ export default function Overview() {
             value: String(
               ownedCount +
                 (coSummary.data?.active || 0) +
-                (coSummary.data?.allocated || 0) +
-                (reservations.data?.stats.active || 0),
+                (coSummary.data?.allocated || 0),
             ).padStart(2, "0"),
             Icon: MapPin,
           },
@@ -102,7 +94,6 @@ export default function Overview() {
             value: String(
               ownedCount -
                 (purchases.data?.completed || 0) +
-                (reservations.data?.stats.active || 0) +
                 (coSummary.data?.active || 0),
             ).padStart(2, "0"),
             Icon: ShieldCheck,
@@ -124,17 +115,6 @@ export default function Overview() {
           </div>
         ))}
       </div>
-      {reservations.data && !!reservationItems.length && (
-        <ReservationSummary page={{ ...reservations.data, items: reservationItems }} />
-      )}
-      {reservations.error && (
-        <p role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-red-800">
-          Could not load reservations.
-          <Button size="sm" variant="outline" onClick={reservations.refresh}>
-            Try again
-          </Button>
-        </p>
-      )}
       <CoOwnershipRecords compact />
       {purchases.error && (
         <p className="mt-5 flex items-center gap-3 text-sm text-red-800" role="alert">
@@ -148,7 +128,7 @@ export default function Overview() {
       <div className="mt-7 space-y-7 empty:hidden">
         {showEmptyLand && (
           <EmptyState
-            title="You haven’t reserved any plots yet."
+            title="Your land purchases will appear here."
             cta={
               <Button asChild>
                 <Link href="/dashboard/explore">Explore plots</Link>

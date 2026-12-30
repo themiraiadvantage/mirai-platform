@@ -6,12 +6,12 @@ import { ANNUAL_ACCESS_FEE, naira } from "@/lib/data";
 
 const SECTIONS = [
   {
-    id: "reservation",
+    id: "mirai-pass",
     t: "Annual catalogue access",
     body: [
-      `Pay ${naira(ANNUAL_ACCESS_FEE)} once for 12 months of access to all published plots and their listing details.`,
+      `Pay ${naira(ANNUAL_ACCESS_FEE)} over 12 monthly installments for Mirai Pass.`,
       "Your pass includes published brochures, listing documents, maps and site findings.",
-      "Access ends after one year. You can renew by making another annual payment.",
+      "Access begins after the first installment is confirmed and ends after one year.",
       "Land prices and purchase fees are paid separately. Paying for access does not place a hold on a plot.",
     ],
   },
@@ -31,7 +31,10 @@ const SECTIONS = [
     table: [
       ["Outright", "One payment, no extra cost"],
       ["3 months", "Equal monthly instalments, no extra cost"],
-      ["6 months", "Equal monthly instalments + 5% plan cost, shown upfront"],
+      ["6 months", "Equal monthly instalments"],
+      ["12 months", "Monthly installments for fencing and tagging"],
+      ["Markup", "18% of the overall transaction"],
+      ["Fencing and tagging", "Actual cost plus 30%, included in the transaction total"],
     ],
   },
   {
@@ -53,7 +56,7 @@ const SECTIONS = [
   },
   {
     id: "coown",
-    t: "Co-ownership deposits",
+    t: "Fractional Ownership deposits",
     body: [
       "Deposit is fully refundable if no partner is matched within 90 days.",
       "After a match, exit and dispute rules on the Co-own page apply.",
@@ -64,7 +67,7 @@ const SECTIONS = [
     t: "Privacy & your data",
     body: [
       "Account registration and email verification use the connected authentication service. See the Privacy Policy for details.",
-      "Your account stores saved plots, reservations, purchase records, and notification preferences.",
+      "Your account stores saved plots, purchase records, and notification preferences.",
       "Contact futurewithmirai@gmail.com for privacy or account-deletion requests.",
     ],
   },
@@ -88,7 +91,7 @@ export default function Page() {
         </nav>
         <div>
           <h1 className="text-5xl">Fees & policies</h1>
-          <p className="mt-4 text-xs text-gold">Online checkout uses Paystack in test mode.</p>
+          <p className="mt-4 text-xs text-gold">Submit payment references manually for staff confirmation.</p>
           <p className="mt-3 max-w-xl text-muted-foreground">
             Everything you could pay, and every way you can get money back, in plain words, before
             any payment.

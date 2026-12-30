@@ -72,6 +72,8 @@ model User {
   showAnnouncements Boolean @default(true)
   cataloguePayments CataloguePayment[]
   fencingRequests FencingRequest[]
+  landPurchases PlotPurchase[]
+  miraiPasses MiraiPass[]
 }
 
 model CataloguePayment {
@@ -89,8 +91,20 @@ model CataloguePayment {
   expiresAt DateTime?
   checkoutExpiresAt DateTime
   createdAt DateTime @default(now())
+  instalments PassInstalment[]
   @@index([userId, createdAt, id])
   @@index([userId, status, expiresAt])
+}
+
+model PassInstalment {
+  id String @id @default(uuid())
+  cataloguePaymentId String
+  cataloguePayment CataloguePayment @relation(fields: [cataloguePaymentId], references: [id], onDelete: Restrict)
+  number Int
+  amountKobo BigInt
+  dueAt DateTime
+  payments BuyerPayment[]
+  @@unique([cataloguePaymentId, number])
 }
 
 model BuyerProfile {
@@ -224,6 +238,8 @@ model PropertyPlot {
   reservations PlotReservation[]
   savedBy SavedPlot[]
   fencingRequests FencingRequest[]
+  landPurchases PlotPurchase[]
+  pass MiraiPass?
   @@index([publication, createdAt, id])
 }
 
@@ -324,14 +340,46 @@ model ReservationPayment {
 
 model PlotPurchase {
   id String @id @default(uuid())
-  reservationId String @unique
-  reservation PlotReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  reservationId String? @unique
+  reservation PlotReservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  plotId String
+  plot PropertyPlot @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  snapshot Json
   plan String
   createdAt DateTime @default(now())
   allocatedAt DateTime?
   documentId String?
   document PlotAsset? @relation(fields: [documentId], references: [id], onDelete: Restrict)
   instalments PurchaseInstalment[]
+  progress LandProgress[]
+  @@index([userId, createdAt])
+  @@index([plotId])
+}
+
+model LandProgress {
+  id String @id @default(uuid())
+  purchaseId String
+  purchase PlotPurchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  milestone String
+  description String
+  videoUrl String?
+  photo Bytes?
+  photoMime String?
+  createdAt DateTime @default(now())
+  @@index([purchaseId, createdAt])
+}
+
+model FencingInstalment {
+  id String @id @default(uuid())
+  requestId String
+  request FencingRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  number Int
+  amountKobo BigInt
+  dueAt DateTime
+  payments BuyerPayment[]
+  @@unique([requestId, number])
 }
 
 model PurchaseInstalment {
@@ -353,6 +401,12 @@ model BuyerPayment {
   instalment PurchaseInstalment? @relation(fields: [instalmentId], references: [id], onDelete: Restrict)
   coRequestId String?
   coRequest CoRequest? @relation(fields: [coRequestId], references: [id], onDelete: Restrict)
+  fencingInstalmentId String?
+  fencingInstalment FencingInstalment? @relation(fields: [fencingInstalmentId], references: [id], onDelete: Restrict)
+  passInstalmentId String?
+  passInstalment PassInstalment? @relation(fields: [passInstalmentId], references: [id], onDelete: Restrict)
+  manualReference String? @unique
+  confirmedBy String?
   reference String @unique
   amountKobo BigInt
   status String @default("PENDING")
@@ -458,6 +512,29 @@ model FencingRequest {
   acceptedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  instalments FencingInstalment[]
   @@index([userId, createdAt, id])
   @@index([status, createdAt, id])
+}
+
+model MiraiPass {
+  id String @id @default(uuid())
+  plotId String @unique
+  plot PropertyPlot @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  reportNo String
+  reportDate String
+  surveyor String
+  size String
+  coordinate String
+  summary String
+  suitability Json
+  findings Json
+  beforePayment Json
+  disclaimer String @default("")
+  published Boolean @default(false)
+  version Int @default(1)
+  authorId String
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

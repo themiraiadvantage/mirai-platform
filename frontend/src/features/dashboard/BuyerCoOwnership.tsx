@@ -87,7 +87,7 @@ function CoOwnershipApplication({ workspace = false }: { workspace?: boolean }) 
         accepted: true,
         preference,
       });
-      toast.success("Your co-ownership request has been submitted");
+      toast.success("Your Fractional Ownership request has been submitted");
       router.push("/dashboard/co-own");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not submit your request.");
@@ -98,7 +98,7 @@ function CoOwnershipApplication({ workspace = false }: { workspace?: boolean }) 
   const content = (
     <section className={`mx-auto max-w-7xl ${workspace ? "" : "px-5 py-14"}`}>
       <p className="eyebrow">A shared beginning</p>
-      <h1 className="page-title">Start co-ownership</h1>
+      <h1 className="page-title">Start Fractional Ownership</h1>
       <p className="page-subtitle">
         Choose an available plot, review the terms and request a partner match.
       </p>
@@ -112,12 +112,12 @@ function CoOwnershipApplication({ workspace = false }: { workspace?: boolean }) 
       )}
       {resource.loading && (
         <div role="status" className="surface mt-8 animate-pulse p-8">
-          Loading co-ownership opportunities…
+          Loading Fractional Ownership opportunities…
         </div>
       )}
       {!resource.loading && !resource.error && (!policy || !resource.data?.items.length) && (
         <div className="surface mt-8 p-8">
-          <h2 className="text-2xl">No co-ownership plots available yet</h2>
+          <h2 className="text-2xl">No Fractional Ownership plots available yet</h2>
           <p className="mt-3">
             New opportunities will appear here once MIRAI publishes eligible plots and their terms.
           </p>
@@ -142,7 +142,7 @@ function CoOwnershipApplication({ workspace = false }: { workspace?: boolean }) 
       {policy && !!resource.data?.items.length && (
         <div className="mt-8 grid items-start gap-7 lg:grid-cols-2">
           <article className="surface p-7">
-            <p className="eyebrow">Co-ownership terms</p>
+            <p className="eyebrow">Fractional Ownership terms</p>
             <h2 className="mt-3 text-2xl">{policy.title}</h2>
             <p className="mt-5 whitespace-pre-wrap text-base leading-7 text-slate-700">
               {policy.body}
@@ -313,7 +313,7 @@ export function BuyerCoOwnership() {
       <div className="flex flex-wrap items-center justify-between gap-5">
         <div>
           <p className="eyebrow">A shared beginning</p>
-          <h1 className="page-title">Co-ownership</h1>
+          <h1 className="page-title">Fractional Ownership</h1>
           <p className="page-subtitle">Your requests, agreements and contribution records.</p>
         </div>
         <div className="flex gap-3">
@@ -321,7 +321,7 @@ export function BuyerCoOwnership() {
             Refresh
           </Button>
           <Button asChild>
-            <Link href="/dashboard/co-own/start">Start co-ownership</Link>
+            <Link href="/dashboard/co-own/start">Start Fractional Ownership</Link>
           </Button>
         </div>
       </div>
@@ -337,12 +337,12 @@ export function BuyerCoOwnership() {
       )}
       {!resource.loading && !resource.error && !resource.data?.items.length && (
         <div className="surface mt-8 p-9">
-          <h2 className="text-2xl">You haven’t started co-ownership yet.</h2>
+          <h2 className="text-2xl">You haven’t started Fractional Ownership yet.</h2>
           <p className="mt-3 text-slate-700">
             Explore eligible plots and review the terms before submitting your first request.
           </p>
           <Button className="mt-5" asChild>
-            <Link href="/dashboard/co-own/start">Explore co-ownership</Link>
+            <Link href="/dashboard/co-own/start">Explore Fractional Ownership</Link>
           </Button>
         </div>
       )}
@@ -376,7 +376,7 @@ export function BuyerCoOwnership() {
             {r.status === "ACTIVE" && r.offer.total > paidAmount(r) && (
               <div className="mt-5 space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  Pay your outstanding contribution through Paystack.
+              Pay your outstanding contribution through Flutterwave.
                 </p>
                 <BuyerCheckoutButton target={{ coRequestId: r.id }} />
               </div>

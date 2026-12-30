@@ -53,7 +53,7 @@ export const reservationDate = (value: string) => {
 };
 export function checkoutUrl(value: string) {
   const url = new URL(value);
-  if (url.origin !== "https://checkout.paystack.com")
+  if (!["https://checkout.flutterwave.com", "https://checkout-v3.flutterwave.com", "https://checkout-v2.dev-flutterwave.com"].includes(url.origin))
     throw new Error("The checkout link is invalid. Please contact MIRAI.");
   return url.href;
 }

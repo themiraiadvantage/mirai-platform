@@ -13,7 +13,8 @@ const row: FencingRequest = {
   status: "QUOTED",
   base: 100000,
   buffer: 30000,
-  total: 130000,
+  markup: 23400,
+  total: 153400,
   version: 2,
   createdAt: "2026-11-24T10:00:00Z",
   acceptedAt: null,
@@ -56,7 +57,7 @@ it("displays standalone requests in the admin view and saves optional site detai
   const view = render(<FencingWorkspace admin />);
   expect(screen.getByText("Lekki site")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Manage request" }));
-  expect(screen.getByText("₦30,000")).toBeInTheDocument();
+  expect(within(screen.getByRole("dialog", { name: "Manage request" })).getAllByText(/153,400/).length).toBeGreaterThan(0);
   view.unmount();
   render(<FencingWorkspace />);
   fireEvent.change(screen.getByRole("textbox", { name: /Site location/ }), {
@@ -75,8 +76,9 @@ it("shows the total including 30% and requires explicit buyer approval", async (
   render(<FencingWorkspace />);
   fireEvent.click(screen.getByRole("button", { name: "View request" }));
   expect(screen.getByRole("dialog", { name: "Request details" })).toBeInTheDocument();
-  expect(screen.getByText("₦30,000")).toBeInTheDocument();
-  expect(screen.getByText("₦130,000")).toBeInTheDocument();
+  const details = within(screen.getByRole("dialog", { name: "Request details" }));
+  expect(details.getAllByText(/153,400/).length).toBeGreaterThan(0);
+  expect(details.getByText(/130,000/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve quote" })).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Approve quote" }));
@@ -104,7 +106,7 @@ it("sends the admin base quote and scope while the backend controls the buffer",
   fireEvent.change(screen.getByRole("spinbutton", { name: /Base quote/ }), {
     target: { value: "200000" },
   });
-  expect(screen.getByText("₦260,000")).toBeInTheDocument();
+  expect(screen.getByText(/306,800/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Update quote" }));
   await waitFor(() =>
     expect(mocks.post).toHaveBeenCalledWith("/admin/fencing-tagging/request-1", {

@@ -18,8 +18,8 @@ vi.mock("@/lib/session", () => ({ useSession: () => mocks.session }));
 vi.mock("@/lib/property-api", async (original) => ({
   ...(await original<typeof import("@/lib/property-api")>()),
   post: (...args: unknown[]) => mocks.post(...args),
-  usePropertyResource: () => ({
-    data: mocks.data,
+  usePropertyResource: (path: string) => ({
+    data: path === "/manual-payments/pass" ? { id: "pass-1", instalments: [] } : mocks.data,
     loading: false,
     error: mocks.error,
     refresh: mocks.refresh,
@@ -49,7 +49,7 @@ describe("annual catalogue access", () => {
     );
     expect(screen.queryByText("Private plot details")).not.toBeInTheDocument();
     expect(screen.getByText("₦30,000")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Get annual access/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Create Mirai Pass schedule/ })).toBeDisabled();
     expect(screen.queryByText(/reserve this plot/i)).not.toBeInTheDocument();
   });
   it("requires consent and sends a single annual payment intent without a plot or client amount", async () => {
@@ -60,11 +60,11 @@ describe("annual catalogue access", () => {
       </AnnualAccessGate>,
     );
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: /Get annual access/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Create Mirai Pass schedule/ }));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
-    expect(mocks.post).toHaveBeenCalledWith("/catalogue-access/checkout", {
-      accepted: true,
-      termsVersion: "annual-catalogue-v1",
+    expect(mocks.post).toHaveBeenCalledWith("/manual-payments/pass", {
+
+
     });
   });
   it("shows the catalogue only while access is active", () => {
@@ -82,7 +82,7 @@ describe("annual catalogue access", () => {
       </AnnualAccessGate>,
     );
     expect(screen.queryByText("Private plot details")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Get annual access/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Create Mirai Pass schedule/ })).toBeInTheDocument();
   });
   it("directs visitors to sign in and handles an access check failure", () => {
     mocks.session = null;
@@ -103,6 +103,6 @@ describe("annual catalogue access", () => {
       </AnnualAccessGate>,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(mocks.error);
-    expect(screen.queryByRole("button", { name: /Get annual access/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Create Mirai Pass schedule/ })).not.toBeInTheDocument();
   });
 });

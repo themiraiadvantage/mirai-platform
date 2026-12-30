@@ -14,6 +14,7 @@ import { WorkspaceSettingsService } from "./auth/settings.service";
 import { ActivityController } from "./activity/activity.controller";
 import { PropertyService } from "./property/property.service";
 import { FencingService } from "./property/fencing.service";
+import { LandProgressController } from "./property/land-progress.controller";
 import { FencingController, AdminFencingController } from "./property/fencing.controller";
 import { BuyersService } from "./property/buyers.service";
 import { AdminBuyersController, BuyerProfileController } from "./property/buyers.controller";
@@ -24,8 +25,7 @@ import {
 } from "./property/documents.controller";
 import { SavedPlotsController, SavedPlotsService } from "./property/saved-plots.controller";
 import { CloudinaryService } from "./property/cloudinary.service";
-import { PaystackService } from "./payments/paystack.service";
-import { ReservationService } from "./payments/reservation.service";
+import { FlutterwaveService } from "./payments/flutterwave.service";
 import { CatalogueAccessService, CatalogueAccessGuard } from "./payments/catalogue-access.service";
 import {
   CatalogueAccessController,
@@ -33,6 +33,8 @@ import {
 } from "./payments/catalogue-access.controller";
 import { PurchaseService } from "./payments/purchase.service";
 import { BuyerPaymentService } from "./payments/buyer-payment.service";
+import { ManualPaymentService } from "./payments/manual-payment.service";
+import { ManualPaymentController, AdminManualPaymentController } from "./payments/manual-payment.controller";
 import {
   AdminBuyerPaymentsController,
   AdminPurchaseController,
@@ -40,12 +42,6 @@ import {
   PurchasesController,
   AdminStartPurchaseController,
 } from "./payments/purchase.controller";
-import {
-  ReservationsController,
-  AdminReservationsController,
-  AdminPaymentsController,
-  PaystackWebhookController,
-} from "./payments/reservation.controller";
 import {
   PublicPlotsController,
   AdminPlotsController,
@@ -71,16 +67,15 @@ class HealthController {
   imports: [JwtModule.register({}), ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }])],
   controllers: [
     FencingController,
+    LandProgressController,
     AdminFencingController,
     AdminBuyersController,
     BuyerProfileController,
     AdminDocumentsController,
     BuyerDocumentsController,
     SavedPlotsController,
-    ReservationsController,
-    AdminReservationsController,
-    AdminPaymentsController,
-    PaystackWebhookController,
+    ManualPaymentController,
+    AdminManualPaymentController,
     PurchasesController,
     AdminStartPurchaseController,
     AdminPurchaseController,
@@ -104,12 +99,12 @@ class HealthController {
     BuyersService,
     DocumentsService,
     SavedPlotsService,
-    PaystackService,
-    ReservationService,
+    FlutterwaveService,
     CatalogueAccessService,
     CatalogueAccessGuard,
     PurchaseService,
     BuyerPaymentService,
+    ManualPaymentService,
     PrismaService,
     MailService,
     AuthService,

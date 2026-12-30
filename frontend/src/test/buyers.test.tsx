@@ -35,7 +35,7 @@ const buyer: BuyerDetail = {
   confirmedFees: 30000,
   confirmedContributions: 1000000,
   documents: 1,
-  access: { payments: true, documents: true, reservations: true, coOwnership: true, plots: true },
+      access: { payments: true, documents: true, purchases: true, coOwnership: true, plots: true },
 };
 beforeEach(() => {
   mocks.restricted = false;
@@ -95,9 +95,9 @@ describe("connected buyers and ownership", () => {
     fireEvent.click(screen.getByRole("button", { name: /View buyer/ }));
     const dialog = within(screen.getByRole("dialog"));
     expect(await dialog.findByText("Private staff note")).toBeInTheDocument();
-    fireEvent.click(dialog.getByRole("button", { name: "Reservations" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Purchases" }));
     expect(await dialog.findByText("Epe reserved plot")).toBeInTheDocument();
-    expect(mocks.auth).toHaveBeenCalledWith("/admin/buyers/buyer-1/records?section=reservations");
+    expect(mocks.auth).toHaveBeenCalledWith("/admin/buyers/buyer-1/records?section=purchases");
   });
   it("saves contact details and staff notes with concurrency protection", async () => {
     render(<LiveAdminBuyers />);

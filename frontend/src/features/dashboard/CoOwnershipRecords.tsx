@@ -31,13 +31,13 @@ export function CoOwnershipRecords({
   if (resource.loading)
     return (
       <div className="surface mt-6 p-5" role="status">
-        Loading co-ownership records…
+        Loading Fractional Ownership records…
       </div>
     );
   if (resource.error)
     return (
       <div className="surface mt-6 p-5">
-        <p role="alert">Could not load co-ownership records. {resource.error}</p>
+        <p role="alert">Could not load Fractional Ownership records. {resource.error}</p>
         <Button className="mt-3" variant="outline" onClick={resource.refresh}>
           Try again
         </Button>
@@ -47,7 +47,7 @@ export function CoOwnershipRecords({
   const visible = records.filter((r) =>
     matchesLibraryFilters(
       r.plot,
-      r.status === "ALLOCATED" ? "Complete" : r.status === "ACTIVE" ? "Payment" : "Reservation",
+      r.status === "ALLOCATED" ? "Complete" : r.status === "ACTIVE" ? "Payment" : "Proposed",
       libraryFilters,
     ),
   );
@@ -55,16 +55,16 @@ export function CoOwnershipRecords({
     <section className="surface mt-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl">
-          {documents ? "Co-ownership allocation documents" : "Your co-ownership partnerships"}
+          {documents ? "Fractional Ownership allocation documents" : "Your Fractional Ownership partnerships"}
         </h2>
         <Link className="text-sm font-semibold" href="/dashboard/co-own">
-          View all co-ownership →
+          View all Fractional Ownership →
         </Link>
       </div>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         {!visible.length && (
           <p className="text-sm text-slate-700 sm:col-span-2">
-            No co-ownership plots match these filters.
+            No Fractional Ownership plots match these filters.
           </p>
         )}
         {visible.slice(0, compact ? 2 : 30).map((r) => (

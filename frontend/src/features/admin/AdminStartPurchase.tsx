@@ -2,12 +2,10 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { authenticatedRequest } from "@/lib/announcement-api";
 import { post } from "@/lib/property-api";
-import type { Reservation, ReservationPage } from "@/lib/reservation-api";
 import { Modal } from "./admin-ui";
 
-export function AdminStartPurchase({ created }: { created: (row: Reservation) => void }) {
+export function AdminStartPurchase({ created }: { created: (row: { id: string }) => void }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [plotCode, setPlotCode] = useState("");
@@ -21,13 +19,8 @@ export function AdminStartPurchase({ created }: { created: (row: Reservation) =>
         email,
         plotCode: plotCode.trim().toUpperCase(),
       });
-      const records = await authenticatedRequest<ReservationPage>(
-        "/admin/reservations?q=" + encodeURIComponent(result.code),
-      );
-      const row = records.items.find((item) => item.id === result.id);
-      if (!row) throw new Error("Purchase started. Refresh reservations to open its schedule.");
       setOpen(false);
-      created(row);
+      created(result);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start the purchase.");
     } finally {
@@ -61,8 +54,8 @@ export function AdminStartPurchase({ created }: { created: (row: Reservation) =>
             }}
           >
             <p className="text-sm leading-6 text-muted-foreground">
-              The buyer needs an active annual pass. Starting a purchase reserves this specific
-              plot. You can issue the agreed payment schedule next.
+              The buyer needs an active Mirai Pass. You can issue the agreed payment schedule
+              after starting the purchase.
             </p>
             <label className="grid gap-2 text-sm font-medium">
               Buyer email

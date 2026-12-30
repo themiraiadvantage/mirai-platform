@@ -124,7 +124,7 @@ function ProfileForm({
           onChange={(e) => setRole(e.target.value as BuyerRole)}
         >
           <option value="buyer">A land buyer</option>
-          <option value="partner">A co-ownership buyer</option>
+          <option value="partner">A Fractional Ownership buyer</option>
           <option value="developer">An estate developer</option>
         </select>
       </div>

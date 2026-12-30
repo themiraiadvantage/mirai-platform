@@ -153,7 +153,7 @@ export function NotificationInbox() {
                 )}
                 {item.kind === "activity" && item.href === "/dashboard/co-own" && (
                   <Link className="mt-3 inline-block text-sm font-semibold" href={item.href}>
-                    Open co-ownership →
+                    Open Fractional Ownership →
                   </Link>
                 )}
                 {item.kind === "activity" && item.href === "/dashboard/payments" && (

@@ -71,11 +71,9 @@ export class DocumentsService {
       emailVerifiedAt: { not: null },
       OR: [
         {
-          reservations: {
+          landPurchases: {
             some: {
               plotId,
-              status: "ACTIVE",
-              OR: [{ accessExpiresAt: { gt: new Date() } }, { purchase: { isNot: null } }],
             },
           },
         },

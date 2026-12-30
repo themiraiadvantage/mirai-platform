@@ -33,7 +33,7 @@ const pageInput = z
   .strict();
 const sectionInput = z
   .object({
-    section: z.enum(["reservations", "payments", "contributions", "co-ownership", "documents"]),
+  section: z.enum(["purchases", "payments", "contributions", "co-ownership", "documents"]),
     cursor: z.string().uuid().optional(),
   })
   .strict();
@@ -46,7 +46,7 @@ const userSelect = {
   buyerProfile: true,
 } as const;
 const plotSelect = { code: true, title: true, location: true, state: true, size: true } as const;
-const activeReservation = () => ({ status: "ACTIVE", accessExpiresAt: { gt: new Date() } });
+const activeReservation = () => ({ status: "ACTIVE", purchase: { isNot: null } });
 type Tx = Prisma.TransactionClient;
 @Injectable()
 export class BuyersService {
@@ -61,7 +61,7 @@ export class BuyersService {
       flags: {
         payments: permissions.includes("payments"),
         documents: permissions.includes("documents"),
-        reservations: permissions.includes("reservations"),
+        purchases: permissions.includes("purchases"),
         coOwnership: permissions.includes("co-ownership"),
         plots: permissions.includes("plots"),
       },
@@ -87,7 +87,7 @@ export class BuyersService {
   }
   private async paid(ids: string[]) {
     if (!ids.length) return new Map<string, { fees: number; contributions: number }>();
-    const [fees, contributions] = await Promise.all([
+    const [fees, contributions, manual] = await Promise.all([
       this.db.reservationPayment.findMany({
         where: { status: "SUCCESS", reservation: { userId: { in: ids } } },
         select: { amountKobo: true, reservation: { select: { userId: true } } },
@@ -96,12 +96,18 @@ export class BuyersService {
         where: { request: { userId: { in: ids } } },
         select: { amount: true, request: { select: { userId: true } } },
       }),
+      this.db.buyerPayment.findMany({
+        where: { userId: { in: ids }, status: "SUCCESS", manualReference: { not: null }, coRequestId: null },
+        select: { userId: true, amountKobo: true },
+      }),
     ]);
     const amounts = new Map(ids.map((id) => [id, { fees: 0, contributions: 0 }]));
     for (const row of fees)
       amounts.get(row.reservation.userId)!.fees += Number(row.amountKobo) / 100;
     for (const row of contributions)
       amounts.get(row.request.userId)!.contributions += Number(row.amount);
+    for (const row of manual)
+      amounts.get(row.userId)!.fees += Number(row.amountKobo) / 100;
     return amounts;
   }
   async list(actorId: string, query: unknown) {
@@ -123,7 +129,7 @@ export class BuyersService {
         : q.filter === "unverified"
           ? { emailVerifiedAt: null }
           : q.filter === "reserved"
-            ? { reservations: { some: activeReservation() } }
+            ? { landPurchases: { some: {} } }
             : q.filter === "co-ownership"
               ? { coRequests: { some: { status: { in: ["PROPOSED", "ACTIVE", "ALLOCATED"] } } } }
               : q.filter === "allocated"
@@ -137,7 +143,7 @@ export class BuyersService {
           ...userSelect,
           _count: {
             select: {
-              reservations: { where: activeReservation() },
+              landPurchases: true,
               coRequests: { where: { status: { in: ["PROPOSED", "ACTIVE", "ALLOCATED"] } } },
               coAllocations: true,
             },
@@ -151,7 +157,7 @@ export class BuyersService {
       this.db.user.count({ where: { staffRole: null } }),
       this.db.user.count({ where: { staffRole: null, emailVerifiedAt: { not: null } } }),
       this.db.user.count({
-        where: { staffRole: null, reservations: { some: activeReservation() } },
+        where: { staffRole: null, landPurchases: { some: {} } },
       }),
       this.db.user.count({ where: { staffRole: null, coAllocations: { some: {} } } }),
     ]);
@@ -161,7 +167,7 @@ export class BuyersService {
         .slice(0, 30)
         .map((r) => ({
           ...this.present(r, true),
-          activeReservations: r._count.reservations,
+          activeReservations: r._count.landPurchases,
           partnerships: r._count.coRequests,
           allocations: r._count.coAllocations,
           confirmed: amounts
@@ -178,7 +184,7 @@ export class BuyersService {
     const { flags } = await this.access(actorId);
     const row = await this.customer(id);
     const [reservations, requests, allocated, amounts, documents] = await Promise.all([
-      this.db.plotReservation.count({ where: { userId: id, ...activeReservation() } }),
+      this.db.plotPurchase.count({ where: { userId: id } }),
       this.db.coRequest.count({
         where: { userId: id, status: { in: ["PROPOSED", "ACTIVE", "ALLOCATED"] } },
       }),
@@ -215,21 +221,21 @@ export class BuyersService {
           ? flags.coOwnership
           : q.section === "documents"
             ? flags.documents
-            : flags.reservations;
+            : flags.purchases;
     if (!permitted) throw new ForbiddenException("You do not have access to these records.");
     const page = { take: 31, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}) };
-    if (q.section === "reservations") {
+    if (q.section === "purchases") {
       const where = { userId: id };
-      const rows = await this.db.plotReservation.findMany({
+      const rows = await this.db.plotPurchase.findMany({
         where,
         ...page,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: {
           id: true,
-          status: true,
-          amountKobo: flags.payments,
+          allocatedAt: true,
+          plan: true,
+          instalments: { select: { amountKobo: true } },
           createdAt: true,
-          accessExpiresAt: true,
           plot: { select: plotSelect },
         },
       });
@@ -239,12 +245,11 @@ export class BuyersService {
           .map((r) => ({
             id: r.id,
             plot: r.plot,
-            status: r.status,
+            status: r.allocatedAt ? "ALLOCATED" : r.plan === "Pending" ? "PENDING" : "ACTIVE",
             date: r.createdAt,
-            accessExpiresAt: r.accessExpiresAt,
-            amount: flags.payments ? Number(r.amountKobo) / 100 : null,
+            amount: flags.payments ? Number(r.instalments.reduce((sum, i) => sum + i.amountKobo, 0n)) / 100 : null,
           })),
-        total: await this.db.plotReservation.count({ where }),
+        total: await this.db.plotPurchase.count({ where }),
         nextCursor: rows.length > 30 ? rows[29].id : null,
       };
     }

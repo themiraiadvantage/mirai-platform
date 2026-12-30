@@ -51,7 +51,7 @@ export type LivePlot = {
   reservationFee: number | string;
   accessMonths: number;
   publication: "Draft" | "Published" | "Archived";
-  availability: "Available" | "Reserved" | "Sold";
+  availability: "Available" | "In progress" | "Sold";
   verification: "unchecked" | "pending" | "in_progress" | "verified";
   coEnabled: boolean;
   coMonths: number;
@@ -79,6 +79,7 @@ export type LivePlot = {
     }[];
   };
   assets: Asset[];
+  pass?: import("./mirai-pass").MiraiPass | null;
 };
 export type Policy = {
   id: string;

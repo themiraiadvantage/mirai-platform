@@ -29,16 +29,12 @@ const schema = z.object({
     .optional(),
   CLOUDINARY_API_KEY: z.string().trim().min(1).optional(),
   CLOUDINARY_API_SECRET: z.string().trim().min(1).optional(),
-  PAYSTACK_SECRET_KEY: z
-    .string()
-    .trim()
-    .regex(/^sk_test_[a-zA-Z0-9]+$/)
-    .optional(),
-  PAYSTACK_PUBLIC_KEY: z
-    .string()
-    .trim()
-    .regex(/^pk_test_[a-zA-Z0-9]+$/)
-    .optional(),
+  FLW_PUBLIC_KEY: z.string().trim().min(1).optional(),
+  FLW_SECRET_KEY: z.string().trim().min(1).optional(),
+  FLW_SECRET_HASH: z.string().trim().min(1).optional(),
+  FLW_ENCRYPTION_KEY: z.string().trim().min(1).optional(),
+  FLW_MODE: z.enum(["test", "live"]).default("test"),
+  FLUTTERWAVE_DEMO: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
 });
 
 export function loadConfig() {

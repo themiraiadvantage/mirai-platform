@@ -6,15 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CoOwnershipRecords } from "./CoOwnershipRecords";
 import { usePropertyResource, type CoSummary } from "@/lib/property-api";
-import { ReservationRecords } from "./ReservationRecords";
-import type { ReservationPage } from "@/lib/reservation-api";
 import { SavedPlotsGrid } from "./SavedPlotsGrid";
 import { useSavedPlots } from "@/components/mirai/SavedPlots";
 import { NIGERIA_STATES } from "@/lib/nigeria-map";
 import type { PurchasePage } from "@/lib/purchase-api";
 import { PurchaseCards } from "./PurchaseCards";
 
-const stages = ["Reservation", "Payment", "Documentation", "Complete"];
+const stages = ["Payment", "Documentation", "Complete"];
 
 export default function Library() {
   const [purchaseCursor, setPurchaseCursor] = useState("");
@@ -22,8 +20,6 @@ export default function Library() {
     purchaseCursor ? "/purchases?cursor=" + encodeURIComponent(purchaseCursor) : "/purchases",
   );
   const savedPlots = useSavedPlots();
-  const reservations = usePropertyResource<ReservationPage>("/reservations");
-  const reservationCount = reservations.data?.stats.active || 0;
   const coSummary = usePropertyResource<CoSummary>("/co-ownership/summary");
   const coCount = (coSummary.data?.active || 0) + (coSummary.data?.allocated || 0);
   const [q, setQ] = useState(""),
@@ -36,18 +32,18 @@ export default function Library() {
   return (
     <>
       <p className="eyebrow">A place for every plot</p>
-      <h1 className="page-title">Your Land Library</h1>
+      <h1 className="page-title">Your Land Voucher</h1>
       <p className="page-subtitle">
-        The complete picture of your land. From first reservation to final deed.
+        Follow your land purchases from payment through final documentation.
       </p>
       <div className="mt-8 flex gap-6 border-b border-border">
         <button
           className={`pb-4 text-sm ${!saved ? "border-b-2 border-gold text-gold" : "text-low"}`}
           onClick={() => setSaved(false)}
         >
-          Owned & reserved{" "}
+          Land records{" "}
           <span className="ml-2 text-xs">
-            {(purchases.data?.total || 0) + coCount + reservationCount}
+            {(purchases.data?.total || 0) + coCount}
           </span>
         </button>
         <button
@@ -131,7 +127,6 @@ export default function Library() {
               )}
             </div>
           )}
-          <ReservationRecords libraryFilters={{ query: q, state, stage }} />
           <CoOwnershipRecords libraryFilters={{ query: q, state, stage }} />
         </>
       )}
@@ -149,15 +144,12 @@ export default function Library() {
         !purchases.loading &&
         !purchases.error &&
         !purchases.data?.total &&
-        !reservations.loading &&
-        !reservations.error &&
-        !reservations.data?.total &&
         !coSummary.loading &&
         !coSummary.error &&
         !coCount && (
           <div className="py-4">
             <EmptyState
-              title="You haven’t reserved any plots yet."
+              title="Your land purchases will appear here."
               cta={
                 <Button asChild>
                   <Link href="/dashboard/explore">Explore plots</Link>

@@ -17,7 +17,12 @@ import { CatalogueAccessGuard } from "../payments/catalogue-access.service";
 import { StaffGuard } from "../auth/staff.guard";
 import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { PropertyService } from "./property.service";
-import { pageInput, parse, siteChecksPageInput } from "./property.validation";
+import {
+  miraiPassPageInput,
+  pageInput,
+  parse,
+  siteChecksPageInput,
+} from "./property.validation";
 
 function access(req: AuthRequest, ...sections: string[]) {
   if (!sections.some((s) => resolveStaffPermissions(req.auth.user).includes(s)))
@@ -77,6 +82,18 @@ export class AdminPlotsController {
   ) {
     access(req, "site-checks");
     return this.service.saveSiteChecks(req.auth.user.id, id, body);
+  }
+  @Get("mirai-pass/list") miraiPass(@Req() req: AuthRequest, @Query() query: unknown) {
+    access(req, "mirai-pass");
+    return this.service.miraiPassList(parse(miraiPassPageInput, query));
+  }
+  @Post(":id/mirai-pass") saveMiraiPass(
+    @Req() req: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    access(req, "mirai-pass");
+    return this.service.saveMiraiPass(req.auth.user.id, id, body);
   }
   @Get() list(@Req() req: AuthRequest, @Query() query: unknown) {
     access(req, "plots", "catalogue");

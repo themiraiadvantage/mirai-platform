@@ -5,9 +5,10 @@ export const STAFF_SECTIONS = [
   "plots",
   "documents",
   "customers",
-  "reservations",
+  "purchases",
   "payments",
   "site-checks",
+  "mirai-pass",
   "fencing-tagging",
   "co-ownership",
   "announcements",
@@ -20,7 +21,7 @@ export const staffPermissions: Record<StaffRole, readonly string[]> = {
   ADMIN: [...STAFF_SECTIONS],
   LISTING_MANAGER: ["dashboard", "plots", "documents", "catalogue"],
   VERIFICATION_REVIEWER: ["dashboard", "documents"],
-  PAYMENT_SUPPORT: ["dashboard", "payments", "reservations", "customers"],
+  PAYMENT_SUPPORT: ["dashboard", "payments", "purchases", "customers"],
   DOCUMENT_ADMINISTRATOR: ["dashboard", "documents"],
   SITE_CHECK_CONTRIBUTOR: ["dashboard", "site-checks"],
 };
@@ -33,7 +34,7 @@ export function resolveStaffPermissions(user: {
   if (!user.staffActive || !user.staffRole) return [];
   if (user.staffRole === "SUPER_ADMIN") return [...staffPermissions.SUPER_ADMIN];
   const selected = user.staffPermissions.length
-    ? user.staffPermissions
+    ? user.staffPermissions.map((p) => p === "reservations" ? "purchases" : p)
     : staffPermissions[user.staffRole];
   return [
     "dashboard",

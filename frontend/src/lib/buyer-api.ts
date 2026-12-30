@@ -12,7 +12,7 @@ export type BuyerContact = {
 export type BuyerAccess = {
   payments: boolean;
   documents: boolean;
-  reservations: boolean;
+  purchases: boolean;
   coOwnership: boolean;
   plots: boolean;
 };
@@ -39,7 +39,7 @@ export type BuyerDetail = BuyerContact & {
   access: BuyerAccess;
 };
 export type BuyerSection =
-  "reservations" | "payments" | "contributions" | "co-ownership" | "documents";
+  "purchases" | "payments" | "contributions" | "co-ownership" | "documents";
 export type BuyerRecordsPage = {
   items: {
     id: string;

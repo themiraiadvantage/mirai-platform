@@ -11,12 +11,13 @@ import { useAdminAccess } from "./admin-auth";
 import { LiveAdminPlots } from "./LiveAdminPlots";
 import { LiveAdminCoOwnership } from "./LiveAdminCoOwnership";
 import { AdminRecentActivity } from "./AdminRecentActivity";
-import type { ReservationPage } from "@/lib/reservation-api";
 import type { CataloguePaymentPage } from "@/lib/catalogue-access";
 import { LiveAdminReservations } from "./LiveAdminReservations";
+import { AdminPurchases } from "./AdminPurchases";
 import { LiveAdminDocuments } from "./LiveAdminDocuments";
 import { LiveAdminBuyers } from "./LiveAdminBuyers";
 import { LiveAdminSiteChecks } from "./LiveAdminSiteChecks";
+import { LiveAdminMiraiPass } from "./LiveAdminMiraiPass";
 import { FencingWorkspace } from "@/features/fencing/FencingWorkspace";
 import type { DocumentPage } from "@/lib/document-api";
 import { usePropertyResource, type LivePlot, type Page } from "@/lib/property-api";
@@ -37,10 +38,10 @@ function Overview() {
     true,
     can("payments"),
   );
-  const liveReservations = usePropertyResource<ReservationPage>(
-    "/admin/reservations",
+  const livePurchases = usePropertyResource<{ items: { id: string; buyer: { name: string }; plot: { code: string }; purchaseId: string | null }[] }>(
+    "/admin/purchases",
     true,
-    can("reservations"),
+    can("purchases"),
   );
   if (permissions.length === 1 && permissions.includes("dashboard"))
     return (
@@ -62,7 +63,7 @@ function Overview() {
       <PageHead
         eyebrow="YOUR OPERATIONS, AT A GLANCE"
         title="A clear view of your business."
-        description="Manage listings, review reservations and follow confirmed payments."
+        description="Manage listings, review purchases and follow confirmed payments."
         action={
           can("plots") && (
             <Button asChild>
@@ -91,11 +92,11 @@ function Overview() {
             section: "plots",
           },
           {
-            label: "Active reservations",
-            value: liveReservations.data?.stats.active ?? "…",
-            note: "Confirmed reservations",
-            href: "/admin/reservations",
-            section: "reservations",
+            label: "Recent purchases",
+            value: livePurchases.data?.items.length ?? "…",
+            note: "Latest purchase records",
+            href: "/admin/purchases",
+            section: "purchases",
           },
           {
             label: "Annual access collected",
@@ -117,7 +118,7 @@ function Overview() {
             </Link>
           ))}
       </div>
-      {[livePlots.error, livePayments.error, liveReservations.error]
+      {[livePlots.error, livePayments.error, livePurchases.error]
         .filter(Boolean)
         .map((error, i) => (
           <p key={i} role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-800">
@@ -165,12 +166,12 @@ function Overview() {
             </div>
           </Panel>
         )}
-        {can("reservations") && (
+        {can("purchases") && (
           <Panel
-            title="Recent reservations"
-            description="Buyer checkout and reservation records from the database."
+            title="Recent purchases"
+            description="Land purchase records."
             action={
-              <Link href="/admin/reservations" className="admin-text-link">
+              <Link href="/admin/purchases" className="admin-text-link">
                 View all
                 <ArrowUpRight size={14} />
               </Link>
@@ -181,25 +182,23 @@ function Overview() {
                 <thead>
                   <tr>
                     <th>Buyer / plot</th>
-                    <th>Fee</th>
-                    <th>Status</th>
+                    <th>Schedule</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {liveReservations.data?.items.slice(0, 5).map((row) => (
+                  {livePurchases.data?.items.slice(0, 5).map((row) => (
                     <tr key={row.id}>
                       <td>
                         <p>{row.buyer?.name}</p>
                         <p>{row.plot.code}</p>
                       </td>
-                      <td>{naira(row.amount)}</td>
-                      <td>{row.status.replaceAll("_", " ")}</td>
+                      <td>{row.purchaseId ? "Issued" : "Pending"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {!liveReservations.loading && !liveReservations.data?.items.length && (
-                <p className="p-5">No reservations yet. Buyer checkouts will appear here.</p>
+              {!livePurchases.loading && !livePurchases.data?.items.length && (
+                <p className="p-5">No purchases yet.</p>
               )}
             </div>
           </Panel>
@@ -263,9 +262,10 @@ export default function AdminWorkspace({ module = "dashboard" }: { module?: stri
     plots: <LiveAdminPlots />,
     documents: <LiveAdminDocuments />,
     customers: <LiveAdminBuyers />,
-    reservations: <LiveAdminReservations />,
-    payments: <LiveAdminReservations payments />,
+    purchases: <AdminPurchases />,
+    payments: <LiveAdminReservations />,
     "site-checks": <LiveAdminSiteChecks />,
+    "mirai-pass": <LiveAdminMiraiPass />,
     "fencing-tagging": <FencingWorkspace admin />,
     "co-ownership": <LiveAdminCoOwnership />,
     announcements: <AdminAnnouncements />,

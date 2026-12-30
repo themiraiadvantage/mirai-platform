@@ -1,17 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, LoaderCircle, Clock3 } from "lucide-react";
+import { CheckCircle2, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { post, propertyNaira as naira } from "@/lib/property-api";
-import type { Reservation } from "@/lib/reservation-api";
 import type { BuyerPayment } from "@/lib/purchase-api";
 import { useBuyerNotifications } from "@/components/mirai/BuyerNotifications";
 import type { CataloguePayment } from "@/lib/catalogue-access";
 import { instalmentDate } from "@/lib/purchase-api";
 
 export function PaymentReturn() {
-  const [record, setRecord] = useState<Reservation | null>(null);
   const [buyerPayment, setBuyerPayment] = useState<BuyerPayment | null>(null);
   const [purchaseCheckout, setPurchaseCheckout] = useState(false);
   const [accessCheckout, setAccessCheckout] = useState(false);
@@ -23,7 +21,8 @@ export function PaymentReturn() {
     setBusy(true);
     setError("");
     const query = new URLSearchParams(window.location.search);
-    const reference = query.get("reference") || query.get("trxref");
+    const reference = query.get("tx_ref") || query.get("reference") || query.get("trxref");
+    const providerStatus = query.get("status");
     if (!reference) {
       setError("No payment reference was returned. Open Payments to check your transaction.");
       setBusy(false);
@@ -32,16 +31,25 @@ export function PaymentReturn() {
     try {
       const annual = reference.startsWith("MIRAI-ACCESS-");
       setAccessCheckout(annual);
+      const purchase = reference.startsWith("MIRAI-BUY-");
+      setPurchaseCheckout(purchase);
+
+      // Flutterwave can return `completed` while the transaction is still
+      // being finalized. The server verification is the source of truth, so
+      // do not reject the callback based only on the redirect status.
+      if (providerStatus && ["failed", "cancelled", "canceled", "abandoned"].includes(providerStatus.toLowerCase())) {
+        setError(`The payment was ${providerStatus}. You can check Payments before trying again.`);
+        setBusy(false);
+        return;
+      }
       if (annual) {
         setAccessPayment(await post<CataloguePayment>("/catalogue-access/verify", { reference }));
         void refresh();
         return;
       }
-      const purchase = reference.startsWith("MIRAI-BUY-");
-      setPurchaseCheckout(purchase);
       if (purchase)
         setBuyerPayment(await post<BuyerPayment>("/buyer-payments/verify", { reference }));
-      else setRecord(await post<Reservation>("/reservations/verify", { reference }));
+      else throw new Error("This checkout is no longer available. Contact MIRAI with your reference.");
       void refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not confirm payment.");
@@ -67,7 +75,7 @@ export function PaymentReturn() {
         <p className="mt-4 leading-7 text-muted-foreground">
           {confirmed && accessPayment.expiresAt
             ? `Your ₦30,000 payment gives you access to all published plots until ${instalmentDate(accessPayment.expiresAt)}.`
-            : "We check your payment directly with Paystack before activating your access."}
+            : "We check your payment directly with Flutterwave before activating your access."}
         </p>
         {error && (
           <p role="alert" className="mt-4 text-red-700">
@@ -111,7 +119,7 @@ export function PaymentReturn() {
             : buyerPayment?.status === "REVIEW_REQUIRED"
               ? "Contact MIRAI with the reference listed in Payments."
               : buyerPayment?.status === "FAILED"
-                ? "Return to your plot or co-ownership record to try again."
+                ? "Return to your plot or Fractional Ownership record to try again."
                 : "Check the status in Payments before starting another checkout."}
         </p>
         {error && (
@@ -132,34 +140,15 @@ export function PaymentReturn() {
       </section>
     );
   }
-  const active = record?.status === "ACTIVE";
   return (
     <section className="mx-auto max-w-2xl py-12">
       <div className="surface p-8 md:p-12">
         <p className="eyebrow">Payment confirmation</p>
-        {busy ? (
-          <LoaderCircle className="mt-6 size-12 animate-spin text-slate-700" />
-        ) : active ? (
-          <CheckCircle2 className="mt-6 size-12 text-emerald-700" />
-        ) : (
-          <Clock3 className="mt-6 size-12 text-amber-700" />
-        )}
-        <h1 className="mt-6 text-3xl">
-          {busy
-            ? "Confirming your payment"
-            : active
-              ? "Your reservation is confirmed"
-              : record?.status === "REVIEW_REQUIRED"
-                ? "Your payment needs review"
-                : "Your reservation is not confirmed yet"}
-        </h1>
+        {busy ? <LoaderCircle className="mt-6 size-12 animate-spin text-slate-700" /> : <CheckCircle2 className="mt-6 size-12 text-amber-700" />}
+        <h1 className="mt-6 text-3xl">Payment link not recognised</h1>
         <p className="mt-4 leading-7 text-slate-700">
-          {busy
-            ? "Please wait while MIRAI checks the payment directly with Paystack."
-            : active
-              ? `${record.plot.title} is now reserved in your name. Your ${naira(record.amount)} payment is recorded in Payments.`
-              : record?.reviewReason ||
-                "Check your payment status before starting another checkout. Failed or incomplete payments do not reserve the plot."}
+          This checkout is no longer available. Open Payments to review your Mirai Pass or land
+          purchase records.
         </p>
         {error && (
           <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-red-800">
@@ -168,22 +157,15 @@ export function PaymentReturn() {
         )}
         <div className="mt-8 flex flex-wrap gap-3">
           <Button asChild>
-            <Link href={active ? "/dashboard/library" : "/dashboard/payments"}>
-              {active ? "Open Land Library" : "Open Payments"}
-            </Link>
+            <Link href="/dashboard/payments">Open Payments</Link>
           </Button>
           <Button variant="outline" asChild>
             <Link href="/dashboard/payments">View payments</Link>
           </Button>
-          {!active && (
-            <Button disabled={busy} variant="outline" onClick={() => void check()}>
-              Check again
-            </Button>
-          )}
+          <Button disabled={busy} variant="outline" onClick={() => void check()}>
+            Check again
+          </Button>
         </div>
-        <p className="mt-7 text-sm text-slate-600">
-          A reservation does not transfer land ownership.
-        </p>
       </div>
     </section>
   );

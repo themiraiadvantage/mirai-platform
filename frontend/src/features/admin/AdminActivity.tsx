@@ -17,7 +17,7 @@ const changeLabels: Record<string, string> = {
   company: "Company name",
   email: "Support email",
   phone: "Support phone",
-  reservationFee: "Default reservation fee (₦)",
+  reservationFee: "Default MIRAI Pass fee (₦)",
   accessMonths: "Default access (months)",
   role: "Role",
   permissions: "Section permissions",

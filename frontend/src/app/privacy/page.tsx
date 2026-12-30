@@ -43,7 +43,7 @@ const sections: PolicySection[] = [
           </li>
           <li>
             <strong>Workspace information:</strong> profile details, saved plots, notification
-            preferences, reservations, purchase and co-ownership records, and documents shared with
+            preferences, purchase and Fractional Ownership records, and documents shared with
             your account.
           </li>
           <li>
@@ -58,7 +58,7 @@ const sections: PolicySection[] = [
         </ul>
         <p>
           Account registration does not require identity documents, bank details, or payment-card
-          information. Hosted checkout is provided by Paystack. MIRAI keeps the payment reference,
+          information. Hosted checkout is provided by Flutterwave. MIRAI keeps the payment reference,
           amount, and confirmation status with your workspace record.
         </p>
       </>

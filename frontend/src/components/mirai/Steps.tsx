@@ -21,7 +21,7 @@ export const STEPS = [
     t: "Pay",
     d: "Pay outright or over 3 or 6 months by card, transfer or USSD.",
   },
-  { t: "Track", d: "Follow payments, documents and alerts in your Land Library." },
+  { t: "Track", d: "Follow payments, documents and alerts in your Land Voucher." },
   { t: "Complete", d: "Receive your deed and full ownership record." },
 ];
 

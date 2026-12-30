@@ -14,7 +14,8 @@ import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { PrismaService } from "../database/prisma.service";
 import { Prisma } from "../generated/prisma/client";
 import { parse } from "../property/property.validation";
-import { PaystackService } from "./paystack.service";
+import { config } from "../config";
+import { FlutterwaveService } from "./flutterwave.service";
 
 export const catalogueReference = /^MIRAI-ACCESS-[a-f0-9]{32}$/;
 const TERMS = "annual-catalogue-v1";
@@ -45,7 +46,7 @@ function present(row: Payment, admin = false) {
 export class CatalogueAccessService {
   constructor(
     private readonly db: PrismaService,
-    private readonly paystack: PaystackService,
+    private readonly flutterwave: FlutterwaveService,
   ) {}
 
   private write<T>(work: (tx: Prisma.TransactionClient) => Promise<T>) {
@@ -62,7 +63,7 @@ export class CatalogueAccessService {
     return tx.cataloguePayment.findFirst({
       where: {
         userId,
-        status: "SUCCESS",
+        status: { in: ["SUCCESS", "PARTIAL"] },
         startsAt: { lte: new Date() },
         expiresAt: { gt: new Date() },
       },
@@ -92,7 +93,7 @@ export class CatalogueAccessService {
     parse(z.object({ accepted: z.literal(true), termsVersion: z.literal(TERMS) }).strict(), body);
     const active = await this.active(userId);
     if (active) return { active: true, authorizationUrl: null };
-    this.paystack.assertConfigured();
+    this.flutterwave.assertConfigured();
     const record = await this.write(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
       if (user.staffRole || !user.emailVerifiedAt)
@@ -112,6 +113,7 @@ export class CatalogueAccessService {
           data: {
             userId,
             amountKobo: FEE,
+            mode: config.FLW_MODE,
             reference: `MIRAI-ACCESS-${randomUUID().replaceAll("-", "")}`,
             checkoutExpiresAt: new Date(Date.now() + 20 * 60000),
           },
@@ -126,7 +128,7 @@ export class CatalogueAccessService {
         const current = await tx.cataloguePayment.findUniqueOrThrow({ where: { id: record.id } });
         if (current.status !== "PENDING") return null;
         if (current.authorizationUrl) return current.authorizationUrl;
-        const url = await this.paystack.initialize(
+        const url = await this.flutterwave.initialize(
           record.user.email,
           Number(record.amountKobo),
           record.reference,
@@ -151,14 +153,15 @@ export class CatalogueAccessService {
       throw new NotFoundException("Access payment not found.");
     }
     if (row.status === "SUCCESS") return present(row, admin);
-    const result = await this.paystack.verify(reference);
+    const result = await this.flutterwave.verify(reference, row.user.email, row.amountKobo);
     if (
       result.reference !== reference ||
       !Number.isSafeInteger(result.amount) ||
       BigInt(result.amount) !== row.amountKobo ||
       result.currency !== "NGN" ||
       result.domain !== row.mode ||
-      result.customer?.email?.toLowerCase() !== row.user.email.toLowerCase()
+      (config.FLW_MODE === "live" &&
+        result.customer?.email?.toLowerCase() !== row.user.email.toLowerCase())
     )
       throw new BadRequestException("Payment details do not match your annual access checkout.");
     return this.write(async (tx) => {
@@ -180,7 +183,7 @@ export class CatalogueAccessService {
         return present(current, admin);
       }
       if (result.id == null || !result.paid_at || !Number.isFinite(Date.parse(result.paid_at)))
-        throw new BadRequestException("Paystack has not returned a confirmed payment date.");
+      throw new BadRequestException("Flutterwave has not returned a confirmed payment date.");
       const paidAt = new Date(result.paid_at);
       const existing = await this.active(row.userId, tx);
       const startsAt =
@@ -215,12 +218,12 @@ export class CatalogueAccessService {
   private async staff(userId: string, readAccess = false) {
     const user = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
     const permissions = resolveStaffPermissions(user);
-    if (!permissions.includes("payments") && !(readAccess && permissions.includes("reservations")))
+    if (!permissions.includes("payments") && !(readAccess && permissions.includes("purchases")))
       throw new ForbiddenException();
   }
   async list(userId: string, cursor?: string, admin = false) {
     if (admin) await this.staff(userId, true);
-    const where = admin ? {} : { userId };
+    const where = { ...(!admin ? { userId } : {}), instalments: { none: {} } };
     if (cursor && !(await this.db.cataloguePayment.findFirst({ where: { ...where, id: cursor } })))
       throw new NotFoundException("Access payment not found.");
     const [rows, total, paid, active] = await Promise.all([
@@ -241,7 +244,7 @@ export class CatalogueAccessService {
           ...(!admin ? { id: userId } : {}),
           cataloguePayments: {
             some: {
-              status: "SUCCESS",
+              status: { in: ["SUCCESS", "PARTIAL"] },
               startsAt: { lte: new Date() },
               expiresAt: { gt: new Date() },
             },

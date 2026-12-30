@@ -42,21 +42,28 @@ const plans = [
     title: "Pay outright",
     time: "One payment",
     copy: "For when you’re ready to take the next step in one go.",
-    detail: "No instalment plan cost",
+    detail: "18% transaction markup",
   },
   {
     number: "02",
     title: "Spread it over 3 months",
     time: "A little breathing room",
     copy: "Break the land price into equal monthly payments.",
-    detail: "No additional plan cost",
+    detail: "18% transaction markup",
   },
   {
     number: "03",
     title: "Spread it over 6 months",
     time: "More time to plan",
     copy: "A longer schedule to help you plan around your monthly budget.",
-    detail: "5% plan cost, shown upfront",
+    detail: "18% transaction markup",
+  },
+  {
+    number: "04",
+    title: "Spread it over 12 months",
+    time: "Monthly installments",
+    copy: "Pay fencing and tagging or Mirai Pass in monthly installments.",
+    detail: "Manual payment confirmation",
   },
 ];
 
@@ -75,7 +82,7 @@ const questions = [
   ],
   [
     "Where can I follow my ownership progress?",
-    "Your Land Library brings your plot records, payment history, documents, and updates together.",
+    "Your Land Voucher brings your plot records, payment history, documents, and updates together.",
   ],
 ];
 

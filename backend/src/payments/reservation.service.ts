@@ -12,7 +12,7 @@ import { Prisma } from "../generated/prisma/client";
 import { activityActor, recordActivity } from "../activity/record-activity";
 import { resolveStaffPermissions } from "../auth/staff-permissions";
 import { parse } from "../property/property.validation";
-import { PaystackService, PaystackTransaction } from "./paystack.service";
+import { FlutterwaveService, FlutterwaveTransaction } from "./flutterwave.service";
 import { config } from "../config";
 import { BuyerPaymentService, buyerReferencePattern } from "./buyer-payment.service";
 import { CatalogueAccessService, catalogueReference } from "./catalogue-access.service";
@@ -33,17 +33,12 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
   private expiring = false;
   constructor(
     private readonly db: PrismaService,
-    private readonly paystack: PaystackService,
+    private readonly flutterwave: FlutterwaveService,
     private readonly buyerPayments: BuyerPaymentService,
     private readonly catalogueAccess: CatalogueAccessService,
   ) {}
   onModuleInit() {
-    if (config.NODE_ENV !== "test") {
-      this.timer = setInterval(() => {
-        void this.expire().catch(() => undefined);
-      }, 60000);
-      this.timer.unref();
-    }
+    // Historical payment reconciliation remains available without expiring purchase records.
   }
   onModuleDestroy() {
     clearInterval(this.timer);
@@ -126,12 +121,12 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
       if (!resolveStaffPermissions(user).includes("payments")) throw new ForbiddenException();
     }
     if (payment.status === "SUCCESS") return this.present(payment.reservation, admin);
-    const result = await this.paystack.verify(reference);
+    const result = await this.flutterwave.verify(reference);
     if (result.reference !== reference)
-      throw new BadRequestException("Paystack returned a different payment reference.");
+      throw new BadRequestException("Flutterwave returned a different payment reference.");
     return this.settle(result, admin);
   }
-  private async settle(data: PaystackTransaction, admin: boolean) {
+  private async settle(data: FlutterwaveTransaction, admin: boolean) {
     return this.write(async (tx) => {
       const payment = await tx.reservationPayment.findUnique({
         where: { reference: data.reference },
@@ -166,7 +161,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
         );
       }
       if (data.id == null || !data.paid_at || !Number.isFinite(Date.parse(data.paid_at)))
-        throw new BadRequestException("Paystack has not returned a confirmed payment date.");
+        throw new BadRequestException("Flutterwave has not returned a confirmed payment date.");
       const plot = await tx.propertyPlot.findUniqueOrThrow({ where: { id: r.plotId } });
       const other = await tx.plotReservation.count({
         where: {
@@ -204,7 +199,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
       if (eligible)
         await tx.propertyPlot.update({
           where: { id: r.plotId },
-          data: { availability: "Reserved", version: { increment: 1 } },
+          data: { availability: "In progress", version: { increment: 1 } },
         });
       await tx.buyerNotification.create({
         data: {
@@ -220,7 +215,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
         r.id,
         r.plot.code,
         eligible ? "Reservation confirmed" : "Payment needs review",
-        `${payment.reference} · NGN ${Number(payment.amountKobo) / 100} · Paystack`,
+        `${payment.reference} · NGN ${Number(payment.amountKobo) / 100} · Flutterwave`,
       );
       return this.present(
         await tx.plotReservation.findUniqueOrThrow({ where: { id: r.id }, include }),
@@ -229,7 +224,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
     });
   }
   async webhook(raw: Buffer | undefined, signature: unknown, body: unknown) {
-    this.paystack.authenticateWebhook(raw, signature);
+    this.flutterwave.authenticateWebhook(raw, signature);
     const event = parse(
       z
         .object({
@@ -260,7 +255,7 @@ export class ReservationService implements OnModuleInit, OnModuleDestroy {
       where: { reference: event.data.reference },
     });
     if (payment && payment.status !== "SUCCESS") {
-      const result = await this.paystack.verify(payment.reference);
+      const result = await this.flutterwave.verify(payment.reference);
       if (result.reference !== payment.reference)
         throw new BadRequestException("Unexpected payment reference.");
       await this.settle(result, false);

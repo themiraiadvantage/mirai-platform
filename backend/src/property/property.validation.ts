@@ -30,6 +30,52 @@ export const siteAssessmentInput = z
     checks: siteChecks,
   })
   .strict();
+const passVerdict = z.enum(["Good", "Watch", "Moderate", "Information"]);
+const passSuitability = z
+  .array(
+    z
+      .object({
+        use: text(120),
+        verdict: z.enum(["Good", "Watch"]),
+        why: text(1000),
+      })
+      .strict(),
+  )
+  .max(12);
+const passFindings = z
+  .array(
+    z
+      .object({
+        id: text(60).min(1),
+        title: text(160),
+        verdict: passVerdict,
+        finding: text(2000),
+        meaning: text(2000),
+        next: text(2000),
+      })
+      .strict(),
+  )
+  .max(40)
+  .refine(
+    (findings) => new Set(findings.map((finding) => finding.id)).size === findings.length,
+    "Each finding must have a unique ID.",
+  );
+export const miraiPassInput = z
+  .object({
+    version: z.number().int().min(1).optional(),
+    reportNo: text(60),
+    reportDate: text(60),
+    surveyor: text(160),
+    size: text(200),
+    coordinate: text(300),
+    summary: text(4000),
+    suitability: passSuitability.default([]),
+    findings: passFindings.default([]),
+    beforePayment: z.array(text(1000)).max(20).default([]),
+    disclaimer: text(4000).default(""),
+    published: z.boolean(),
+  })
+  .strict();
 export const plotInput = z
   .object({
     code: z
@@ -52,7 +98,7 @@ export const plotInput = z
     reservationFee: money,
     accessMonths: z.number().int().min(1).max(120),
     publication: z.enum(["Draft", "Published", "Archived"]),
-    availability: z.enum(["Available", "Reserved", "Sold"]),
+    availability: z.enum(["Available", "In progress", "Sold"]),
     verification: z.enum(["unchecked", "pending", "in_progress", "verified"]),
     coEnabled: z.boolean(),
     coMonths: z.number().int().min(1).max(120),
@@ -163,6 +209,9 @@ export const pageInput = z
   })
   .strict();
 export const siteChecksPageInput = pageInput.extend({ status: text(200).optional() });
+export const miraiPassPageInput = pageInput.extend({
+  status: z.enum(["Published", "Draft", "Not started"]).optional(),
+});
 export function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
   const result = schema.safeParse(input);
   if (!result.success)

@@ -5,6 +5,7 @@ import { ArrowRight, FileWarning, Ruler, Wallet, KeyRound } from "lucide-react";
 import { Steps } from "@/components/mirai/Steps";
 import { PublicLayout } from "@/components/mirai/SiteChrome";
 import { Hero } from "@/components/mirai/Hero";
+import { CoreOfferings } from "@/components/mirai/CoreOfferings";
 import { FeaturedPlots } from "@/features/plots/FeaturedPlots";
 import { SectionTitle } from "@/components/mirai/primitives";
 import { BuyingClarity, PaymentOptions, BuyerQuestions, FinalInvitation } from "./LandingSections";
@@ -165,6 +166,7 @@ export default function Index() {
     <div className="landing-page">
       <PublicLayout>
         <Hero />
+        <CoreOfferings />
         <TrustStrip />
         <BuyingClarity />
         <Pain />

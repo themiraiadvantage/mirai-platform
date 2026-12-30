@@ -145,7 +145,7 @@ export function SavePlotButton({
           .setSaved(plotId, !selected)
           .then(() =>
             toast.success(
-              selected ? "Plot removed from saved plots" : "Plot saved to your Land Library",
+              selected ? "Plot removed from saved plots" : "Plot saved to your Land Voucher",
             ),
           )
           .catch((e) => toast.error(e instanceof Error ? e.message : "Could not save this plot."));

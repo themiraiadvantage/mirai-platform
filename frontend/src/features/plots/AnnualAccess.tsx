@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/session";
 import { authHref } from "@/lib/navigation";
 import { post, propertyNaira as naira, usePropertyResource } from "@/lib/property-api";
-import { checkoutUrl } from "@/lib/reservation-api";
 import { instalmentDate } from "@/lib/purchase-api";
 import type { CatalogueAccess } from "@/lib/catalogue-access";
 
@@ -66,19 +65,16 @@ function AnnualAccessOffer({
     setBusy(true);
     setCheckoutError("");
     try {
-      const result = await post<{ active: boolean; authorizationUrl: string | null }>(
+      const result = await post<{ active?: boolean; authorizationUrl?: string | null }>(
         "/catalogue-access/checkout",
-        {
-          accepted: true,
-          termsVersion: access.termsVersion,
-        },
+        { accepted: true, termsVersion: "annual-catalogue-v1" },
       );
-      if (result.active) {
-        refresh();
-        setBusy(false);
-      } else if (result.authorizationUrl)
-        window.location.assign(checkoutUrl(result.authorizationUrl));
-      else throw new Error("Refresh your payment status in Payments before trying again.");
+      if (result.authorizationUrl) {
+        window.location.assign(result.authorizationUrl);
+        return;
+      }
+      refresh();
+      setBusy(false);
     } catch (e) {
       setCheckoutError(e instanceof Error ? e.message : "Could not start checkout.");
       setBusy(false);
@@ -90,8 +86,7 @@ function AnnualAccessOffer({
         <CalendarDays className="mb-5 text-[#DF9F53]" size={28} aria-hidden="true" />
         <h1 className="text-3xl font-semibold">Every plot. One annual pass.</h1>
         <p className="mt-3 leading-7 text-slate-300">
-          Explore all published land listings, brochures, boundary maps and site details with one
-          payment.
+          Explore published land listings, brochures, boundary maps and site details with Mirai Pass.
         </p>
       </div>
       <div className="space-y-5 p-7 sm:p-10">
@@ -100,8 +95,8 @@ function AnnualAccessOffer({
           <span className="text-base font-normal text-muted-foreground">for 12 months</span>
         </p>
         <p className="text-sm leading-6 text-muted-foreground">
-          Your access covers every published plot for one year from payment confirmation. Land
-          purchases and their fees are paid separately. Your pass expires without automatic renewal.
+          Pay once for 12 months of catalogue access. Land purchases are paid separately. Your pass
+          expires without automatic renewal.
         </p>
         {access?.expiresAt && (
           <p className="text-sm text-amber-800">
@@ -152,7 +147,7 @@ function AnnualAccessOffer({
               ) : (
                 <CreditCard size={17} />
               )}
-              {busy ? "Opening secure checkout…" : "Get annual access · " + naira(access?.amount ?? 30000)}
+              {busy ? "Opening secure checkout…" : "Pay for Mirai Pass · " + naira(access?.amount ?? 30000)}
             </Button>
           </>
         )}

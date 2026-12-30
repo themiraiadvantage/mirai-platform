@@ -7,6 +7,7 @@ import { downloadDocument } from "@/lib/document-api";
 import { propertyNaira as naira, usePropertyResource } from "@/lib/property-api";
 import { instalmentDate, purchasePlans, type Purchase } from "@/lib/purchase-api";
 import { BuyerCheckoutButton } from "./BuyerPaymentRecords";
+import { LandProgressCustomer } from "./LandProgress";
 
 export default function PlotRecord({ code }: { code: string }) {
   const record = usePropertyResource<Purchase>(`/purchases/${encodeURIComponent(code)}`);
@@ -17,7 +18,7 @@ export default function PlotRecord({ code }: { code: string }) {
         href="/dashboard/library"
         className="mb-5 inline-flex items-center gap-2 text-sm font-semibold"
       >
-        <ArrowLeft size={16} /> Back to Land Library
+        <ArrowLeft size={16} /> Back to Land Voucher
       </Link>
       {record.loading && <p role="status">Loading purchase record…</p>}
       {record.error && (
@@ -49,9 +50,9 @@ export default function PlotRecord({ code }: { code: string }) {
           </div>
           <section className="surface mt-6 p-5 sm:p-7">
             <h2 className="text-xl font-semibold">Payment schedule</h2>
+            {row.plan === "Pending" && <p className="mt-3 text-sm">MIRAI will publish your agreed schedule here.</p>}
             <p className="mt-2 text-sm text-muted-foreground">
-              Your annual access fee is separate. Paystack confirms each payment before it appears
-              on your balance.
+              Submit your transfer reference after paying. Staff confirm each payment before it appears on your balance.
             </p>
             <ul className="mt-4 divide-y">
               {row.instalments.map((item) => {
@@ -88,6 +89,7 @@ export default function PlotRecord({ code }: { code: string }) {
               })}
             </ul>
           </section>
+          <LandProgressCustomer code={code} />
           <section className="surface mt-6 p-5 sm:p-7">
             <h2 className="text-xl font-semibold">Allocation and documents</h2>
             <p className="mt-2 text-sm text-muted-foreground">

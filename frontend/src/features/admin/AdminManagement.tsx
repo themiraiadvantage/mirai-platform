@@ -136,8 +136,8 @@ function SettingsForm({ initial }: { initial: WorkspaceSettings }) {
               </Field>
             </div>
             <p className="text-sm text-muted-foreground">
-              One annual payment covers all published plots for a buyer. Land purchases are
-              separate.
+              Mirai Pass covers all published plots for 12 months. Buyers pay in monthly
+              installments. Land purchases are separate.
             </p>
             {error && (
               <p role="alert" className="text-destructive">

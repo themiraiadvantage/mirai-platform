@@ -26,10 +26,10 @@ import { cn } from "@/lib/utils";
 const buyerLinks = [
   ["/dashboard", "Overview", LayoutDashboard],
   ["/dashboard/explore", "Explore plots", Compass],
-  ["/dashboard/library", "Land Library", Map],
+  ["/dashboard/library", "Land Voucher", Map],
   ["/dashboard/payments", "Payments", CreditCard],
   ["/dashboard/documents", "Documents", FolderLock],
-  ["/dashboard/co-own", "Co-ownership", Users],
+  ["/dashboard/co-own", "Fractional Ownership", Users],
   ["/dashboard/fencing-tagging", "Fencing & Tagging", Fence],
   ["/dashboard/notifications", "Notifications", Bell],
   ["/dashboard/guide", "Buying guide", BookOpen],
@@ -147,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : pathname.startsWith("/dashboard/explore/")
                     ? "Plot details"
                     : pathname.startsWith("/dashboard/co-own/start")
-                      ? "Start co-ownership"
+                      ? "Start Fractional Ownership"
                       : pathname.includes("/plots/")
                         ? "Plot record"
                         : buyerLinks.find((l) => l[0] === pathname)?.[1] || "Overview"}

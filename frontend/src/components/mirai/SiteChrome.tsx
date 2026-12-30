@@ -11,11 +11,7 @@ import { toast } from "sonner";
 import { COMPANY } from "@/lib/company";
 
 const links = [
-  { to: "/plots", label: "Plots" },
   { to: "/how-it-works", label: "How it works" },
-  { to: "/site-checks", label: "Site checks" },
-  { to: "/co-own", label: "Co-own" },
-  { to: "/fees", label: "Fees" },
   { to: "/faq", label: "FAQ" },
 ] as const;
 

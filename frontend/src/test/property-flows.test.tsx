@@ -287,8 +287,8 @@ describe("live property flows", () => {
     });
     render(<LivePlotEditor code={plot.code} />);
     await screen.findByLabelText("Title");
-    fireEvent.click(screen.getByRole("button", { name: "Co-ownership" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Enable co-ownership for this plot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fractional Ownership" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enable Fractional Ownership for this plot" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Listing saved to MIRAI"));
     const call = mocks.auth.mock.calls.find((c) => c[1]?.method === "POST")!;
@@ -402,7 +402,7 @@ describe("live property flows", () => {
     mocks.api.mockResolvedValue({ items: [], policy: null, nextCursor: null });
     mocks.auth.mockResolvedValue({ items: [], policy: null, nextCursor: null });
     render(<StartCoOwnership workspace />);
-    expect(await screen.findByText("No co-ownership plots available yet")).toBeInTheDocument();
+    expect(await screen.findByText("No Fractional Ownership plots available yet")).toBeInTheDocument();
     expect(screen.queryByText(/MR-4092/)).not.toBeInTheDocument();
     expect(mocks.auth.mock.calls.some((call) => call[1]?.method === "POST")).toBe(false);
   });

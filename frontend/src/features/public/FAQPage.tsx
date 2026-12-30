@@ -11,6 +11,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
+import { ArrowUpRight, Compass, FileCheck2, WalletCards } from "lucide-react";
 
 const FAQ: Record<string, [string, string][]> = {
   Buying: [
@@ -30,7 +31,7 @@ const FAQ: Record<string, [string, string][]> = {
   Payments: [
     [
       "Does ₦30,000 cover every plot?",
-      "Yes. One payment gives your account 12 months of access to all published plots and their details. Land purchases are paid separately.",
+      "Mirai Pass covers 12 months of access to published plots. Pay in monthly installments. Land purchases are separate.",
     ],
     [
       "Does paying for access reserve a plot?",
@@ -38,7 +39,7 @@ const FAQ: Record<string, [string, string][]> = {
     ],
     [
       "How do I pay?",
-      "Through Paystack: card, bank transfer or USSD. Every payment gets a receipt in your Land Library.",
+      "Make your payment manually and submit the transfer reference in Payments for staff confirmation.",
     ],
     [
       "What if I miss an instalment?",
@@ -65,7 +66,7 @@ const FAQ: Record<string, [string, string][]> = {
       "We couldn't find a reliable source yet. We show that honestly rather than guessing.",
     ],
   ],
-  "Co-ownership": [
+  "Fractional Ownership": [
     [
       "How is a partner matched?",
       "We match buyers wanting the same plot size and area within 3 months. Your identity stays hidden until both agree.",
@@ -90,36 +91,79 @@ export default function Page() {
     )
     .filter(([, i]) => i.length);
   return (
-    <PublicLayout>
-      <div className="mx-auto max-w-3xl px-5 py-20">
-        <h1 className="text-5xl">Questions, answered</h1>
-        <div className="relative mt-8">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-low" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search questions"
-            aria-label="Search questions"
-            className="pl-9"
-          />
-        </div>
-        <div className="mt-10 space-y-10">
-          {groups.length === 0 && <EmptyState title="No answers match that. Try another word." />}
-          {groups.map(([g, items]) => (
-            <section key={g}>
-              <h2 className="mb-2 text-xs uppercase tracking-[0.2em] text-gold">{g}</h2>
-              <Accordion type="multiple" className="surface px-5">
-                {items.map(([qq, a]) => (
-                  <AccordionItem key={qq} value={qq}>
-                    <AccordionTrigger className="text-left">{qq}</AccordionTrigger>
-                    <AccordionContent className="text-muted-foreground">{a}</AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
-            </section>
-          ))}
-        </div>
-      </div>
-    </PublicLayout>
+    <div className="landing-page faq-page">
+      <PublicLayout>
+        <section className="faq-hero marine-surface">
+          <div className="faq-hero-copy">
+            <p className="estate-eyebrow">The MIRAI guide</p>
+            <h1>
+              Good questions make
+              <br />
+              <span>better land decisions.</span>
+            </h1>
+            <p>
+              Find clear answers about plots, documents, payments and the record you keep with
+              MIRAI.
+            </p>
+            <a className="estate-button estate-button-gold" href="#answers">
+              Browse answers <ArrowUpRight size={17} />
+            </a>
+          </div>
+          <div className="faq-hero-note" aria-hidden="true">
+            <span className="faq-note-mark">03</span>
+            <div>
+              <strong>One clear record</strong>
+              <span>Details you can return to.</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="answers" className="faq-content">
+          <div className="faq-intro">
+            <p className="estate-eyebrow">Questions, answered</p>
+            <h2>Start with what matters to you.</h2>
+            <p className="estate-lead">
+              Search the guide or open a category. Every answer is written in plain language, with
+              the important next step close by.
+            </p>
+            <div className="faq-quick-links">
+              <a href="/how-it-works"><Compass size={17} /> How the process works</a>
+              <a href="/plots"><FileCheck2 size={17} /> Browse available plots</a>
+              <a href="/fees"><WalletCards size={17} /> Understand access and fees</a>
+            </div>
+          </div>
+          <div className="faq-answer-column">
+            <div className="faq-search">
+              <Search size={18} aria-hidden="true" />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search questions, payments, documents..."
+                aria-label="Search questions"
+              />
+            </div>
+            <div className="faq-groups">
+              {groups.length === 0 && <EmptyState title="No answers match that. Try another word." />}
+              {groups.map(([g, items]) => (
+                <section key={g} className="faq-category">
+                  <div className="faq-category-heading">
+                    <span>{String(groups.findIndex(([name]) => name === g) + 1).padStart(2, "0")}</span>
+                    <h3>{g}</h3>
+                  </div>
+                  <Accordion type="multiple" className="faq-accordion">
+                    {items.map(([qq, a]) => (
+                      <AccordionItem key={qq} value={qq}>
+                        <AccordionTrigger className="text-left">{qq}</AccordionTrigger>
+                        <AccordionContent className="text-muted-foreground">{a}</AccordionContent>
+                      </AccordionItem>
+                    ))}
+                  </Accordion>
+                </section>
+              ))}
+            </div>
+          </div>
+        </section>
+      </PublicLayout>
+    </div>
   );
 }
